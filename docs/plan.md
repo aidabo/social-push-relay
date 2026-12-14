@@ -52,11 +52,11 @@
 - Owner/Administrator/Super Editorだけがpushを最終承認できる
 - 承認済みparent jobからchannel別child jobが作成される
 - 一つのchannel失敗が他channelの成功を取り消さない
-- channelごとにrunning/succeeded/failed/expiredと外部ID/URL/エラーを確認できる
+- channelごとにpending/running/succeeded/failed/expired/canceled/unknownと外部ID/URL/エラーを確認できる。unknownは自動再投稿せず手動解決できる
 - 同一idempotency keyの二重投稿が拒否される
 - snapshot変更時に再承認へ戻る
 - jichitaiはOpenClawなしでInstagram Graph APIへ投稿できる設計になっている
-- estateはFacebook PageとREDを一つの操作で配信できる
+- estateはPhase 0でGo判定された初期channel（Facebook Page、REDがGoならRED）へ一つの操作で配信でき、No-Go channelは別gateへdeferredできる
 - Push API、DB、Queue、Runner、adapterをDocker Composeで起動できる
 - OpenClaw停止時も公式API adapterの投稿は継続できる
 - 他システムがtenant-scoped ContentBundleをPush APIへ送信できる
