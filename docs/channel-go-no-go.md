@@ -65,10 +65,10 @@ sequenceDiagram
 flowchart LR
   A["1 回の承認<br/>（snapshot・media・宛先 account を束縛）"] --> P["parent job 1 件"]
   P --> C1["child: Facebook Page"]
-  P --> C2["child: RED"]
+  P -.-> C2["child: RED（Go 判定時のみ）"]
   P --> CN["child: 他の Go channel"]
   C1 --> R1["成功 / 失敗 / unknown を channel 別に表示"]
-  C2 --> R2["成功 / 失敗 / unknown を channel 別に表示"]
+  C2 -.-> R2["成功 / 失敗 / unknown を channel 別に表示"]
   CN --> RN["成功 / 失敗 / unknown を channel 別に表示"]
 ```
 
@@ -83,6 +83,17 @@ flowchart LR
     「Go 判定済み channel が 2 つ」であり、OpenClaw 経由や fake adapter は数えない。
 - estate の production fan-out は、Phase 0 で Go 判定された 2 channel が揃うまで完了扱いに
   しない（AC-23）。1 channel だけなら Relay core のみをリリースする。
+
+## 4.1 利用者が使える条件と画面の状態（consumer 向け）
+
+| 状態 | いつ | 画面・API に見せるもの |
+|---|---|---|
+| 利用不可（未判定・No-Go） | Phase 0 が Go を出していない、または No-Go | その channel を選択肢に出さない／「準備中（提供前）」と表示。deferred は理由コードを返す |
+| アカウント未設定 | channel は Go だが、tenant に有効な account・secret 参照がない | 「アカウント未設定」と表示し、Owner / Administrator / Super Editor の設定へ案内。投稿は 422 |
+| 承認待ち | Go・account あり・未承認 | 承認者（同一 tenant の Owner / Administrator / Super Editor。作成者本人は不可）にだけ承認操作を出す |
+| 実行中・成功・失敗 | 承認後 | channel ごとの状態、外部 ID・URL・error・retry 回数を表示。他 channel の結果と混ぜない |
+| unknown（確認待ち） | provider の timeout・応答不明 | 自動再投稿せず「確認待ち」と表示。許可された運用者の照会・手動解決だけを出す |
+| RED の代替経路 | RED が未判定・No-Go で OpenClaw か手動を使う場合 | 公式 channel と混ぜず、別 gate／別の操作として表示し、Relay の自動投稿として数えない |
 
 ## 5. 他のシステム
 

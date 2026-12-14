@@ -17,6 +17,7 @@ flowchart LR
 
   subgraph RELAY["Push Relay（独立リポジトリ・単一ノード Compose）"]
     API["Push API / Control Plane<br/>認証・tenant 境界・RBAC・承認・audit"]
+    DSP["Outbox dispatcher<br/>未配送 outbox を Queue へ"]
     DB[("Push DB<br/>bundle snapshot・approval・account/secret 参照<br/>parent/child job・audit・outbox")]
     Q[("Queue<br/>配送の合図だけ。秘密値なし")]
     RUN["Push Job Runner<br/>state machine・retry・timeout・DLQ<br/>unknown / reconciliation"]
@@ -35,7 +36,8 @@ flowchart LR
   E -->|"Push API（tenant-scoped credential）"| API
   O -->|"Push API（tenant-scoped credential）"| API
   API <-->|"同一トランザクション<br/>job + outbox"| DB
-  API -->|"outbox を配送"| Q
+  DSP -->|"未配送の outbox を配送（再試行）"| Q
+  DSP <-->|"outbox の読み取り・配送済み印"| DB
   Q -->|"job の wake-up（秘密値なし）"| RUN
   RUN <-->|"状態遷移・結果・audit"| DB
   RUN -->|"credential 参照を解決して呼ぶ"| AD1
@@ -50,6 +52,9 @@ flowchart LR
   アクセスしない（矢印は consumer → Relay の一方向）。
 - OpenClaw は公式 API を持たない／人間承認付きブラウザ操作が必要な channel の
   **任意 adapter** で、既定は disabled（ADR D2）。
+- API は job 作成と outbox 記録を同じトランザクションで書き、**Outbox dispatcher** が
+  未配送の outbox を Queue へ配送する。Queue が止まっていても API の成功応答（Tx commit 後）は
+  保たれ、再起動後に未配送分が再送される。
 
 ## 2. 責務の分担
 
@@ -57,6 +62,7 @@ flowchart LR
 |---|---|---|
 | **Host / Ghost（jichitai・estate）** | スタッフのログイン・原稿作成・承認待ち登録・結果表示。tenant の利用者 identity を Relay に渡す | SNS 認証情報の保持、投稿実行、再試行、承認の最終判定（Relay の Control Plane が行う） |
 | **Relay Push API / Control Plane** | client credential と staff/admin identity の検証、tenant 境界、RBAC、最終承認、ContentBundle snapshot の検証と不変化、account / secret 参照の管理、job 作成、status API、audit 記録 | 原稿の編集画面、provider への実投稿、tenant DB へのアクセス |
+| **Outbox dispatcher**（API と同じサービス内の worker） | DB の未配送 outbox を Queue へ配送し、配送済みの印を付ける。Queue 停止中は再試行し、API の成功応答（Tx commit 後）を壊さない | 承認・job 作成の判定。配送で秘密値を扱うこと |
 | **Push DB** | snapshot・承認・account/secret 参照・parent/child job・audit・outbox の正本 | 秘密値の平文、provider への直接通信 |
 | **Queue** | job 配送の wake-up／work item。tenant_id と job id だけを持ち、秘密値は持たない | 正本の状態管理（状態は DB）、cross-tenant の job 配信 |
 | **Runner** | job の claim、state machine（pending/running/succeeded/failed/expired/canceled/unknown）、channel 別 retry/timeout/DLQ/circuit breaker、結果記録、unknown の自動再投稿禁止 | 承認の代行、秘密値の保存・ログ出力、tenant 外 job の実行 |
@@ -90,14 +96,15 @@ flowchart TB
   RUN --> AD
   RUN -.-> OC
   API -.-> SEC
-  RUN -.-> SEC
-  AD -.-> SEC
+  RUN -.->|"参照を解決し、呼び出しの間だけ渡す"| SEC
 ```
 
 - 公開するのは `api` の Push API だけ。DB・Queue・Runner・adapter は外部から到達できない
   （ホストポートを割り当てない。同一 Compose ネットワーク内だけ）。
 - 秘密値は secret store または Docker secrets に置き、DB・Compose ファイル・image・Git には
   参照（名前）だけを置く。API 応答・画面・ログ・audit・ContentBundle に値を出さない。
+  解決するのは **Runner** で、adapter 呼び出しの間だけメモリで渡す（adapter は secret store を
+  直接読まない。ADR D5・B6）。
 - OpenClaw adapter は任意 profile で、有効化条件（sandbox・credential custody・人間承認・
   証跡・停止再開）を満たすまで起動しない。OpenClaw が停止しても公式 adapter は動き続ける。
 
@@ -108,19 +115,22 @@ flowchart TB
 
 | # | 境界 | 何を検証するか | 越境・不正時の扱い |
 |---|---|---|---|
-| B1 | **consumer → Push API** | tenant-scoped client credential（短命 token または署名付き credential）の有効性・期限・tenant。body の tenant/actor は無視 | 認証なし 401、期限切れ 401、別 tenant の credential で他 tenant の資源は 404/403 |
-| B2 | **staff/admin → Control API** | 検証済み identity の tenant membership と role。Owner / Administrator / Super Editor だけが同一 tenant の account・secret 参照を管理し最終承認できる。原稿作成者本人の自己承認は拒否 | 権限不足 403、actor_id の改変は無視（認証済み identity を使う）、自己承認 422/403 |
-| B3 | **API → Push DB** | すべての SELECT/UPDATE/INSERT に tenant_id 条件。複合キー／一意制約も tenant_id を含める | 他 tenant の行は取得・更新できない（404/403）。DB は外部公開しない |
+| B1 | **consumer → Push API** | tenant-scoped client credential（短命 token または署名付き credential）の有効性・期限・tenant。body の tenant/actor は無視 | 認証なし・期限切れ 401、他 tenant の資源は **404**（存在を明かさない） |
+| B2 | **staff/admin → Control API** | 検証済み identity の tenant membership と role。Owner / Administrator / Super Editor だけが同一 tenant の account・secret 参照を管理し最終承認できる。原稿作成者本人の自己承認は拒否 | 権限不足 403、actor_id の改変は無視（認証済み identity を使う）、自己承認 403 |
+| B3 | **API → Push DB** | すべての SELECT/UPDATE/INSERT に tenant_id 条件。複合キー／一意制約も tenant_id を含める | 他 tenant の行は取得・更新できない（**404** として扱う）。DB は外部公開しない |
 | B4 | **API → Queue** | job 作成と outbox 記録を同一トランザクションで行い、tenant_id と job id だけを配送。秘密値は載せない | tenant 外の job は作らせない。outbox の再配送は同じ tenant の job に限る |
 | B5 | **Queue → Runner** | Runner は job を tenant_id + job id で引き、状態遷移の許可を DB で再確認 | 他 tenant の job は claim できない。tenant_id 不一致は拒否して audit |
-| B6 | **Runner → adapter** | adapter に渡す宛先 account が同じ tenant に属すること、credential 参照が tenant/account に紐づくこと。解決した秘密値はログ・DB・queue に出さない | account 不一致は拒否。credential 解決失敗は失敗として記録（値は出さない） |
+| B6 | **Runner → adapter** | adapter に渡す宛先 account が同じ tenant に属すること、credential 参照が tenant/account に紐づくこと。**Runner が secret store から参照を解決し、adapter 呼び出しの間だけメモリで渡す**（adapter は secret store を直接読まない）。秘密値はログ・DB・queue に出さない | account 不一致は拒否。credential 解決失敗は失敗として記録（値は出さない） |
 | B7 | **adapter → provider** | provider の応答（外部 ID・URL・error）。timeout や応答不明は `unknown` の材料として返す | 自動再投稿しない。照会または手動解決へ |
 | B8 | **全層 → audit** | actor（検証済み identity）・tenant・request_id・bundle/snapshot hash・approval・account・parent/child job・外部 ID・結果・時刻 | audit は tenant 単位で参照権限を分離し、改ざん検知と保持期間を適用（Phase 0 で確定） |
 
 ### 4.1 クロステナント拒否点（明示）
 
 - **入口**: B1/B2 で credential と identity を検証し、tenant_id を確定する。未認証・期限切れ・
-  tenant 不一致の要求は資源の存在も明かさず拒否する。
+  tenant 不一致の要求は資源の存在も明かさず **404** で拒否する（403 にしない）。
+- **エラーコードの原則**: 他 tenant の資源は 404 に統一し、403 は同一 tenant 内の権限不足・
+  自己承認に使う。正式なコードと本文は `sns-relay-contract` が OpenAPI で確定する
+  （AC-03 の「404/403」はこの原則に従って 404 を越境の既定とする）。
 - **API ハンドラ**: 取得・更新・承認・status 参照のすべてを `tenant_id` で絞る。
   `tenant_id` を body から受け取らない。`actor_id` も検証済み identity 以外は使わない。
 - **承認**: 承認者と原稿作成者が同一なら拒否。承認は tenant・actor・snapshot hash・
@@ -129,6 +139,21 @@ flowchart TB
 - **adapter / account**: 宛先 account が別 tenant のものなら呼ばない。credential は
   tenant/account 単位に分離し、共有 key に統合しない。
 - **audit**: 記録・参照の両方を tenant_id で分離する。
+
+### 4.2 idempotency key の規則
+
+idempotency key は **tenant 単位で一意**（`tenant_id + idempotency_key`）。同じ key の再送は
+内容（snapshot hash・channel・宛先 account・media bytes hash）を比較する。
+
+| 同じ key の再送 | 応答 |
+|---|---|
+| 同じ内容・処理中 | 既存 job を返す（新規作成しない） |
+| 同じ内容・成功／失敗済み | 既存 job の結果を返す（再実行しない） |
+| 同じ内容・unknown | 既存 job の `unknown` を返す。自動再送しない |
+| 内容違い（snapshot・media・宛先・channel） | 409 Conflict。新しい key と fresh approval が必要 |
+
+child job は `(tenant_id, snapshot_hash, channel)` でも一意にし、同じ承認から同じ channel の
+job を 2 つ作らない（ADR D4）。応答コードの詳細は `sns-relay-contract` が確定する。
 
 ## 5. job の流れ（責務の境界）
 

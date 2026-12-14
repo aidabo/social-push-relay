@@ -47,7 +47,18 @@ OpenClaw を本線にしたとき本体との結合と provider 依存が強く�
 - Runner は DB の状態機械に従い、channel ごとの timeout・backoff・上限・DLQ・circuit breaker を
   持つ。timeout 後に外部状態が不明なら **自動再投稿せず** `unknown` へ遷移し、provider 照会か
   手動解決（同一 tenant の許可された運用者）を要求する。再送は新しい承認と監査記録を要する。
-- idempotency は tenant・snapshot・channel・key の一意制約で守る。二重投入は既存 job を返す。
+- **idempotency key は tenant 単位で一意**（`tenant_id + idempotency_key` の一意制約）。
+  同じ key の再送は内容（snapshot hash・channel・宛先 account・media bytes hash）を比較し、
+  同じなら既存 job を返す。内容が違えば **409 Conflict** で拒否し、自動で別 job を作らない。
+  別内容を送るには新しい key と fresh approval が要る。child は
+  `(tenant_id, snapshot_hash, channel)` でも一意にし、同じ承認から同じ channel の重複を作らない。
+
+| 同じ key の再送 | 応答 |
+|---|---|
+| 同じ内容・処理中 | 既存 job を返す（新規作成しない） |
+| 同じ内容・成功／失敗済み | 既存 job の結果を返す（再実行しない） |
+| 同じ内容・unknown | 既存 job の `unknown` を返す。自動再送しない |
+| 内容違い（snapshot・media・宛先・channel） | 409 Conflict。新しい key と fresh approval が必要 |
 
 ### D5. 単一ノード Compose と非公開ネットワーク
 
@@ -65,6 +76,17 @@ OpenClaw を本線にしたとき本体との結合と provider 依存が強く�
 - No-Go の channel は consumer milestone を deferred にし、Go 判定済み channel だけで残りを
   判定する（AC-22）。estate の production fan-out は Go 判定済み channel が 2 つそろうまで
   完了にしない（AC-23）。fake adapter は試験専用で、production channel と数えない。
+
+## 決定と受入基準の対応
+
+| 決定 | 主な AC | gate |
+|---|---|---|
+| D1 独立 Relay・Push API | AC-03・AC-16 | G1 |
+| D2 公式 adapter 優先・OpenClaw 任意 | AC-13・AC-14・AC-15 | G1・G2・G3 |
+| D3 tenant credential・identity・承認 | AC-03・AC-04・AC-05・AC-18・AC-19 | G1 |
+| D4 DB 正本・outbox・state machine・unknown | AC-06・AC-07・AC-08・AC-09・AC-20・AC-21 | G1 |
+| D5 Compose・非公開ネットワーク・secret | AC-10・AC-11・AC-12 | G1 |
+| D6 Phase 0 の Go/No-Go | AC-01・AC-13・AC-14・AC-22・AC-23 | G0・G2・G3 |
 
 ## 結果
 
