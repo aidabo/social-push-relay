@@ -1,6 +1,6 @@
 # Verification matrix（設計版）— SNS Push Relay
 
-plan: `plan-interview-3f0d5ed3-1e58-459d-b0e8-fa751e3a5608`。2026-12-13 ユーザーの決め（おすすめ A）: **plan の承認の前にそろえるのはこの設計版**。`evidence path` は実装の task で埋める（空欄は「未実装」を表す。承認の妨げにしない）。各 task の受入では、自分の行の evidence が埋まっていることを release gate で確かめる。
+plan: `plan-interview-3f0d5ed3-1e58-459d-b0e8-fa751e3a5608`。2026-12-13 ユーザーの決め（おすすめ A）: **plan の承認の前にそろえるのはこの設計版**。`evidence path` は実装の task で埋める（G0〜G3では空欄は「未実装」を表す。G-preだけはplan承認時の人間レビュー記録で埋める）。各 task の受入では、自分の行の evidence が埋まっていることを release gate で確かめる。
 
 - level: U=unit・I=integration・E=E2E・F=障害注入・O=observability・D=文書の判定
 - gate: G-pre=plan 承認前・G0=Phase 0 の判定（承認後の最初の task）・G1=Relay core の release・G2=jichitai の consumer・G3=estate の production fan-out
@@ -10,7 +10,7 @@ plan: `plan-interview-3f0d5ed3-1e58-459d-b0e8-fa751e3a5608`。2026-12-13 ユー�
 
 | AC | test id | level | fixture | expected result | owner task | gate | evidence path |
 |---|---|---|---|---|---|---|---|
-| AC-01 | PH0-PROVIDER-01 | D | provider ごとの公式文書・規約・審査の記録 | Instagram Graph・Facebook Page・RED・OpenClaw の Go/No-Go と理由・token lifecycle・rate limit が `docs/provider-feasibility.md` に 1 表で記録される | sns-relay-phase0 | G0 | |
+| AC-01 | PH0-PROVIDER-01 | D | provider ごとの公式文書・規約・審査の記録 | Instagram Graph・Facebook Page・RED・OpenClaw の Go/No-Go と理由・token lifecycle・rate limit が `docs/provider-feasibility.md` に 1 表で記録され、`docs/security-decision.md` に認証・secret custody・脅威判断が記録される | sns-relay-phase0 | G0 | |
 | AC-02 | CT-BUNDLE-01〜04 | U | 本文・画像・動画・locale・override の bundle、上限ちょうど・超え | schema version 付きで検証、上限超えは 413、承認後の snapshot hash は変わらない | sns-relay-contract | G1 | |
 | AC-03 | CT-AUTH-01〜03 | I | tenant A・B の client credential、期限切れ token | 認証なし 401、別 tenant の資源は 404/403、API〜audit の各境界で tenant_id 不一致を拒否 | sns-relay-contract | G1 | |
 | AC-04 | CP-RBAC-01〜04 | I | Owner・Administrator・Super Editor・staff・別 tenant の利用者 | account・secret 参照の管理と最終承認は 3 role の同一 tenant だけ。自己承認・越境は拒否 | sns-relay-control-plane | G1 | |
