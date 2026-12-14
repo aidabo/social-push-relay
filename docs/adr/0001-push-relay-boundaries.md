@@ -50,15 +50,12 @@ OpenClaw を本線にしたとき本体との結合と provider 依存が強く�
 - **idempotency key は tenant 単位で一意**（`tenant_id + idempotency_key` の一意制約）。
   同じ key の再送は内容（snapshot hash・channel・宛先 account・media bytes hash）を比較し、
   同じなら既存 job を返す。内容が違えば **409 Conflict** で拒否し、自動で別 job を作らない。
-  別内容を送るには新しい key と fresh approval が要る。child は
-  `(tenant_id, snapshot_hash, channel)` でも一意にし、同じ承認から同じ channel の重複を作らない。
-
-| 同じ key の再送 | 応答 |
-|---|---|
-| 同じ内容・処理中 | 既存 job を返す（新規作成しない） |
-| 同じ内容・成功／失敗済み | 既存 job の結果を返す（再実行しない） |
-| 同じ内容・unknown | 既存 job の `unknown` を返す。自動再送しない |
-| 内容違い（snapshot・media・宛先・channel） | 409 Conflict。新しい key と fresh approval が必要 |
+  別内容を送るには新しい key と fresh approval が要る。応答の詳細表は
+  [architecture.md §4.2](../architecture.md#42-idempotency-key-の規則) を正本とする。
+- child は **`(tenant_id, approval_id, channel)`** で一意にし、**同じ承認**から同じ channel の
+  job を 2 つ作らない。新しい承認（fresh approval）には新しい `approval_id` が付くので、
+  unknown や失敗の後に新しい承認を得て同じ snapshot・channel へ再送することはできる
+  （新しい parent job と child job を、新しい idempotency key で作る）。
 
 ### D5. 単一ノード Compose と非公開ネットワーク
 
@@ -68,6 +65,8 @@ OpenClaw を本線にしたとき本体との結合と provider 依存が強く�
   resource limit を定義する。
 - 秘密値は secret manager または Docker secrets の **参照だけ**を保存し、API 応答・画面・
   ログ・監査・ContentBundle・image・Git に出さない。rotation・失効・削除を検証する。
+- 秘密値の解決は **Runner** が行い、secret store から参照を解決して adapter 呼び出しの間だけ
+  メモリで渡す。adapter は secret store を直接読まない（ADR B6）。
 
 ### D6. Phase 0 の Go 判定で release 範囲を決める
 

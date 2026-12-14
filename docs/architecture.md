@@ -152,8 +152,10 @@ idempotency key は **tenant 単位で一意**（`tenant_id + idempotency_key`�
 | 同じ内容・unknown | 既存 job の `unknown` を返す。自動再送しない |
 | 内容違い（snapshot・media・宛先・channel） | 409 Conflict。新しい key と fresh approval が必要 |
 
-child job は `(tenant_id, snapshot_hash, channel)` でも一意にし、同じ承認から同じ channel の
-job を 2 つ作らない（ADR D4）。応答コードの詳細は `sns-relay-contract` が確定する。
+child job は **`(tenant_id, approval_id, channel)`** でも一意にし、**同じ承認**から同じ channel の
+job を 2 つ作らない（ADR D4）。新しい承認には新しい `approval_id` が付くので、unknown や失敗の
+後に新しい承認を得て同じ snapshot・channel へ再送することはできる（新しい idempotency key と
+parent/child job を作る）。応答コードの詳細は `sns-relay-contract` が確定する。
 
 ## 5. job の流れ（責務の境界）
 
@@ -163,6 +165,7 @@ sequenceDiagram
   participant Approver as Owner/Admin/Super Editor
   participant API as Push API / Control Plane
   participant DB as Push DB
+  participant DSP as Outbox dispatcher
   participant Q as Queue
   participant Run as Runner
   participant AD as Adapter
@@ -170,7 +173,8 @@ sequenceDiagram
   API->>DB: snapshot 保存（tenant_id で分離）
   Approver->>API: 最終承認（検証済み identity。snapshot hash・media hash・宛先 account を束縛）
   API->>DB: 同一トランザクションで parent job・channel 別 child job・outbox
-  API->>Q: outbox 配送（tenant_id・job id のみ）
+  DSP->>DB: 未配送の outbox を読む
+  DSP->>Q: 配送（tenant_id・job id のみ）
   Q->>Run: child job の wake-up
   Run->>DB: claim・状態遷移（running）
   Run->>AD: channel ごとに実行（credential 参照を解決）
