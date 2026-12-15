@@ -1,0 +1,1339 @@
+openapi: 3.1.0
+info:
+  title: SNS Push Relay Push API
+  version: 1.0.0
+  description: |
+    Versioned tenant-scoped Push API contract (v1, ContentBundle schema 1.0).
+    Normative companion documents: docs/contract/auth.md, media.md, snapshot-approval.md,
+    idempotency.md, errors.md, content-bundle-v1.md.
+
+    Tenant identity is derived ONLY from the verified client credential (or upload token for
+    the upload content endpoint). Request bodies MUST NOT contain tenant_id or actor_id;
+    supplying them is rejected with 422 identity_field_forbidden.
+
+    Cross-tenant resource access returns 404 not_found, indistinguishable from a missing
+    resource. Unapproved/superseded snapshots cannot create jobs (409). Same Idempotency-Key
+    with the same payload returns the existing job; with a different payload it returns
+    409 idempotency_key_conflict.
+servers:
+  - url: https://{relay_host}
+    variables:
+      relay_host:
+        default: push-relay.internal
+security:
+  - clientCredential: []
+tags:
+  - name: auth
+    description: Tenant-scoped client credential exchange.
+  - name: media
+    description: Authenticated media upload and retrieval.
+  - name: bundles
+    description: Immutable ContentBundle snapshots and revisions.
+  - name: jobs
+    description: Idempotent push job creation and channel-level status.
+paths:
+  /v1/auth/token:
+    post:
+      tags: [auth]
+      operationId: exchangeToken
+      summary: Exchange tenant client credential for a short-lived access token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRequest'
+      responses:
+        '200':
+          description: Short-lived tenant-scoped bearer token (max TTL 900 seconds).
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+              example:
+                access_token: eyJhbGciOiJIUzI1NiJ9.example.token
+                token_type: Bearer
+                expires_in: 900
+        '400':
+          $ref: '#/components/responses/InvalidRequest400'
+        '401':
+          $ref: '#/components/responses/InvalidClient401'
+        '422':
+          $ref: '#/components/responses/ValidationError422'
+        '429':
+          $ref: '#/components/responses/TooManyRequests429'
+  /v1/media/uploads:
+    post:
+      tags: [media]
+      operationId: createMediaUpload
+      summary: Declare a tenant-scoped media upload session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MediaUploadRequest'
+      responses:
+        '201':
+          description: Upload session created. upload_url is PUT-only with upload_token, single-use, and expires_at bounded by TTL.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaUploadSession'
+              example:
+                media_id: med_01hximage0001
+                upload_id: upl_01hxupload0001
+                upload_url: /v1/media/uploads/upl_01hxupload0001
+                upload_token: upt_01hxuploadsecret0001
+                expires_at: '2026-12-15T00:10:00Z'
+                status: pending_upload
+                kind: image
+                content_type: image/jpeg
+                byte_size: 123456
+                sha256: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        '400':
+          $ref: '#/components/responses/InvalidRequest400'
+        '401':
+          $ref: '#/components/responses/Unauthenticated401'
+        '413':
+          $ref: '#/components/responses/TooLargeMedia413'
+        '422':
+          $ref: '#/components/responses/MediaUploadValidationError422'
+        '429':
+          $ref: '#/components/responses/TooManyRequests429'
+  /v1/media/uploads/{upload_id}:
+    put:
+      tags: [media]
+      operationId: uploadMediaContent
+      summary: Upload media bytes to a declared upload session
+      description: |
+        Single-use authenticated upload. Authorization uses the short-lived upload_token
+        (not the client access token). Content-Type and Content-Length are required and must
+        match the declared content_type and byte_size; uploaded bytes must match sha256.
+      security:
+        - uploadToken: []
+      parameters:
+        - $ref: '#/components/parameters/UploadId'
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema: { type: string, format: binary }
+          image/png:
+            schema: { type: string, format: binary }
+          image/webp:
+            schema: { type: string, format: binary }
+          video/mp4:
+            schema: { type: string, format: binary }
+          video/webm:
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: Media object is verified and ready for bundle references.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaObject'
+              example:
+                media_id: med_01hximage0001
+                kind: image
+                content_type: image/jpeg
+                byte_size: 123456
+                sha256: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                status: ready
+                width: 1080
+                height: 1080
+                created_at: '2026-12-15T00:00:00Z'
+        '400':
+          $ref: '#/components/responses/InvalidRequest400'
+        '401':
+          $ref: '#/components/responses/Unauthenticated401'
+        '404':
+          $ref: '#/components/responses/NotFound404'
+        '409':
+          $ref: '#/components/responses/UploadAlreadyCompleted409'
+        '410':
+          $ref: '#/components/responses/UploadExpired410'
+        '413':
+          $ref: '#/components/responses/TooLargeMedia413'
+        '422':
+          $ref: '#/components/responses/UploadContentValidationError422'
+  /v1/media/{media_id}:
+    get:
+      tags: [media]
+      operationId: getMedia
+      summary: Get metadata for a same-tenant media object
+      parameters:
+        - $ref: '#/components/parameters/MediaId'
+      responses:
+        '200':
+          description: Media metadata. Other-tenant media_ids return 404 not_found.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaObject'
+              example:
+                media_id: med_01hximage0001
+                kind: image
+                content_type: image/jpeg
+                byte_size: 123456
+                sha256: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                status: ready
+                width: 1080
+                height: 1080
+                created_at: '2026-12-15T00:00:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated401'
+        '404':
+          $ref: '#/components/responses/NotFound404'
+        '429':
+          $ref: '#/components/responses/TooManyRequests429'
+  /v1/media/{media_id}/content:
+    get:
+      tags: [media]
+      operationId: getMediaContent
+      summary: Download same-tenant media bytes (authenticated; never public)
+      description: |
+        Media bytes are only served to a credential of the owning tenant. No public or
+        permanent URLs are issued. Responses MUST set Cache-Control private, no-store and
+        X-Content-Type-Options nosniff; ETag is the media sha256. Other-tenant media returns
+        404 not_found.
+      parameters:
+        - $ref: '#/components/parameters/MediaId'
+      responses:
+        '200':
+          description: Raw media bytes.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Content-Type:
+              schema: { type: string }
+              description: Same as the media object content_type.
+            Content-Length:
+              schema: { type: integer, minimum: 1 }
+              description: Same as the media object byte_size.
+            ETag:
+              schema: { type: string }
+              description: '"sha256:<hex>" value of the media bytes.'
+            Cache-Control:
+              schema: { type: string }
+              description: Must be "private, no-store".
+            X-Content-Type-Options:
+              schema: { type: string }
+              description: Must be "nosniff".
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+            image/webp:
+              schema: { type: string, format: binary }
+            video/mp4:
+              schema: { type: string, format: binary }
+            video/webm:
+              schema: { type: string, format: binary }
+        '401':
+          $ref: '#/components/responses/Unauthenticated401'
+        '404':
+          $ref: '#/components/responses/NotFound404'
+        '429':
+          $ref: '#/components/responses/TooManyRequests429'
+  /v1/bundles:
+    post:
+      tags: [bundles]
+      operationId: createBundle
+      summary: Create a logical bundle and its first immutable snapshot (approval_status pending)
+      description: |
+        Validates ContentBundle v1 plus targets and resolved same-tenant ready media, then
+        stores an immutable snapshot whose snapshot_hash binds content, resolved media
+        digests, and targets. The snapshot starts with approval_status=pending and cannot
+        be pushed until approved by the Control Plane.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BundleWriteRequest'
+      responses:
+        '201':
+          description: Immutable snapshot created with approval_status=pending.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Snapshot'
+              example:
+                snapshot_id: snp_01hxsnap0001
+                bundle_id: bdl_01hxbundle0001
+                revision: 1
+                snapshot_hash: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+                snapshot_schema_version: '1.0'
+                approval_status: pending
+                targets:
+                  - channel: instagram
+                    account_id: acc_tenant_a_0001
+                media:
+                  - media_id: med_01hximage0001
+                    kind: image
+                    content_type: image/jpeg
+                    byte_size: 123456
+                    sha256: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                bundle:
+                  schema_version: '1.0'
+                  locale: ja
+                  body: テスト投稿です。
+                  media:
+                    - media_id: med_01hximage0001
+                      kind: image
+                created_at: '2026-12-15T00:00:00Z'
+        '400':
+          $ref: '#/components/responses/InvalidRequest400'
+        '401':
+          $ref: '#/components/responses/Unauthenticated401'
+        '404':
+          $ref: '#/components/responses/NotFound404'
+        '413':
+          $ref: '#/components/responses/TooLargeBundle413'
+        '422':
+          $ref: '#/components/responses/BundleValidationError422'
+        '429':
+          $ref: '#/components/responses/TooManyRequests429'
+  /v1/bundles/{bundle_id}:
+    get:
+      tags: [bundles]
+      operationId: getBundle
+      summary: Get the logical bundle and its latest snapshot state
+      parameters:
+        - $ref: '#/components/parameters/BundleId'
+      responses:
+        '200':
+          description: Bundle summary pointing at the latest immutable snapshot.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BundleView'
+              example:
+                bundle_id: bdl_01hxbundle0001
+                latest_snapshot_id: snp_01hxsnap0001
+                latest_snapshot_hash: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+                latest_approval_status: pending
+                latest_revision: 1
+                created_at: '2026-12-15T00:00:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated401'
+        '404':
+          $ref: '#/components/responses/NotFound404'
+        '429':
+          $ref: '#/components/responses/TooManyRequests429'
+  /v1/bundles/{bundle_id}/revisions:
+    post:
+      tags: [bundles]
+      operationId: createBundleRevision
+      summary: Create a new immutable snapshot revision; prior approval is superseded and fresh approval is required
+      description: |
+        Creates revision N+1 with a new snapshot_id and snapshot_hash and
+        approval_status=pending. The previous snapshot keeps its exact snapshot_hash and
+        content but its approval_status becomes superseded (if approved or pending), so new
+        jobs cannot use it. Any content, media bytes, or target change therefore returns to
+        fresh approval. Changing content requires a new revision; in-place PATCH is rejected.
+      parameters:
+        - $ref: '#/components/parameters/BundleId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BundleWriteRequest'
+      responses:
+        '201':
+          description: New immutable snapshot revision with approval_status=pending.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Snapshot'
+        '400':
+          $ref: '#/components/responses/InvalidRequest400'
+        '401':
+          $ref: '#/components/responses/Unauthenticated401'
+        '404':
+          $ref: '#/components/responses/NotFound404'
+        '413':
+          $ref: '#/components/responses/TooLargeBundle413'
+        '422':
+          $ref: '#/components/responses/BundleValidationError422'
+        '429':
+          $ref: '#/components/responses/TooManyRequests429'
+  /v1/snapshots/{snapshot_id}:
+    get:
+      tags: [bundles]
+      operationId: getSnapshot
+      summary: Get an immutable snapshot (content, resolved media digests, hash, approval status)
+      parameters:
+        - $ref: '#/components/parameters/SnapshotId'
+      responses:
+        '200':
+          description: Snapshot record. snapshot_hash is immutable for the lifetime of the snapshot.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Snapshot'
+        '401':
+          $ref: '#/components/responses/Unauthenticated401'
+        '404':
+          $ref: '#/components/responses/NotFound404'
+        '429':
+          $ref: '#/components/responses/TooManyRequests429'
+    patch:
+      tags: [bundles]
+      operationId: rejectSnapshotMutation
+      summary: In-place snapshot modification is always rejected (409 snapshot_immutable)
+      description: |
+        Snapshots are immutable, including approved snapshots. This method never mutates
+        content; use POST /v1/bundles/{bundle_id}/revisions to create a pending revision
+        requiring fresh approval. Even when the caller supplies the same bytes, PATCH is
+        rejected with 409 snapshot_immutable.
+      parameters:
+        - $ref: '#/components/parameters/SnapshotId'
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthenticated401'
+        '404':
+          $ref: '#/components/responses/NotFound404'
+        '409':
+          $ref: '#/components/responses/SnapshotImmutable409'
+        '429':
+          $ref: '#/components/responses/TooManyRequests429'
+  /v1/jobs:
+    post:
+      tags: [jobs]
+      operationId: createJob
+      summary: Create a push job (parent + per-channel children) from an approved snapshot
+      description: |
+        Requires Idempotency-Key. The key is unique per tenant and binds to the request
+        payload fingerprint (= snapshot_hash, which includes content, media digests, and
+        targets). Same key + same fingerprint returns the existing job with its current
+        status and Idempotency-Replayed=true (no new job/children/outbox; automatic re-post
+        is never performed, including for failed or unknown jobs). Same key + different
+        fingerprint returns 409 idempotency_key_conflict. The snapshot must currently be
+        approved for its bound targets; pending or rejected -> 409 approval_required;
+        superseded -> 409 snapshot_superseded. One child per (tenant_id, approval_id,
+        channel); reusing an already used approval -> 409 approval_already_used.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateJobRequest'
+      responses:
+        '202':
+          description: Job accepted (first request) or existing job returned (idempotent replay).
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+              example:
+                job_id: job_01hxjob00001
+                snapshot_id: snp_01hxsnap0001
+                snapshot_hash: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+                approval_id: apr_01hxapproval01
+                status: pending
+                children:
+                  - child_job_id: chd_01hxchild0001
+                    channel: instagram
+                    account_id: acc_tenant_a_0001
+                    status: pending
+                    attempts: 0
+                    created_at: '2026-12-15T00:00:00Z'
+                    updated_at: '2026-12-15T00:00:00Z'
+                created_at: '2026-12-15T00:00:00Z'
+                updated_at: '2026-12-15T00:00:00Z'
+        '400':
+          $ref: '#/components/responses/InvalidRequest400'
+        '401':
+          $ref: '#/components/responses/Unauthenticated401'
+        '404':
+          $ref: '#/components/responses/NotFound404'
+        '409':
+          $ref: '#/components/responses/JobConflict409'
+        '413':
+          $ref: '#/components/responses/TooLargeRequest413'
+        '422':
+          $ref: '#/components/responses/JobValidationError422'
+        '429':
+          $ref: '#/components/responses/TooManyRequests429'
+    get:
+      tags: [jobs]
+      operationId: listJobs
+      summary: List same-tenant jobs (cursor paginated)
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, running, succeeded, failed, expired, canceled, unknown]
+        - name: snapshot_id
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^snp_[A-Za-z0-9_-]{8,64}$'
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 512
+      responses:
+        '200':
+          description: Same-tenant jobs only.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobList'
+              example:
+                items:
+                  - job_id: job_01hxjob00001
+                    snapshot_id: snp_01hxsnap0001
+                    snapshot_hash: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+                    approval_id: apr_01hxapproval01
+                    status: pending
+                    children:
+                      - child_job_id: chd_01hxchild0001
+                        channel: instagram
+                        account_id: acc_tenant_a_0001
+                        status: pending
+                        attempts: 0
+                        created_at: '2026-12-15T00:00:00Z'
+                        updated_at: '2026-12-15T00:00:00Z'
+                    created_at: '2026-12-15T00:00:00Z'
+                    updated_at: '2026-12-15T00:00:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated401'
+        '422':
+          $ref: '#/components/responses/ValidationError422'
+        '429':
+          $ref: '#/components/responses/TooManyRequests429'
+  /v1/jobs/{job_id}:
+    get:
+      tags: [jobs]
+      operationId: getJob
+      summary: Get parent job with per-channel child results
+      description: |
+        Returns channel-level status, external ID/URL, error, and attempts. One channel's
+        failure or unknown does not cancel or erase another channel's success (partial
+        success is preserved in children).
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+      responses:
+        '200':
+          description: Parent job with children.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '401':
+          $ref: '#/components/responses/Unauthenticated401'
+        '404':
+          $ref: '#/components/responses/NotFound404'
+        '429':
+          $ref: '#/components/responses/TooManyRequests429'
+components:
+  securitySchemes:
+    clientCredential:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Tenant-scoped short-lived access token obtained from POST /v1/auth/token using a
+        tenant-scoped client credential (client_id + client_secret over TLS). Claims carry
+        tenant identity derived by the server (never from request bodies/headers), issued-at,
+        expiry (max 900 seconds), audience, and client id. Missing/invalid/expired token ->
+        401 unauthenticated.
+    uploadToken:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: |
+        Single-use short-lived opaque token returned by POST /v1/media/uploads, bound to
+        tenant, upload_id, media_id, kind, content_type, byte_size, and sha256, with TTL max
+        600 seconds. Cannot be used for any other endpoint or tenant resource.
+  parameters:
+    UploadId:
+      name: upload_id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^upl_[A-Za-z0-9_-]{8,64}$'
+    MediaId:
+      name: media_id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^med_[A-Za-z0-9_-]{8,64}$'
+    BundleId:
+      name: bundle_id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^bdl_[A-Za-z0-9_-]{8,64}$'
+    SnapshotId:
+      name: snapshot_id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^snp_[A-Za-z0-9_-]{8,64}$'
+    JobId:
+      name: job_id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^job_[A-Za-z0-9_-]{8,64}$'
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Tenant-scoped idempotency key (unique per tenant). Same key + same payload
+        fingerprint returns the existing job; same key + different payload returns 409
+        idempotency_key_conflict. 1-128 chars from [A-Za-z0-9._:-].
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+        pattern: '^[A-Za-z0-9._:-]+$'
+  headers:
+    XRequestId:
+      description: Request correlation id, also present in ErrorEnvelope.error.request_id.
+      required: true
+      schema:
+        type: string
+        pattern: '^req_[A-Za-z0-9_-]{8,64}$'
+    IdempotencyReplayed:
+      description: '"true" when the response is an idempotent replay of an existing job; "false" when newly created.'
+      required: true
+      schema:
+        type: string
+        enum: ['true', 'false']
+  schemas:
+    ContentBundle:
+      $ref: './content-bundle.v1.schema.json'
+    TokenRequest:
+      type: object
+      additionalProperties: false
+      required: [client_id, client_secret]
+      properties:
+        client_id:
+          type: string
+          minLength: 1
+          maxLength: 200
+        client_secret:
+          type: string
+          minLength: 1
+          maxLength: 512
+    TokenResponse:
+      type: object
+      additionalProperties: false
+      required: [access_token, token_type, expires_in]
+      properties:
+        access_token:
+          type: string
+          minLength: 16
+          maxLength: 4096
+        token_type:
+          const: Bearer
+        expires_in:
+          type: integer
+          minimum: 1
+          maximum: 900
+    MediaUploadRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, content_type, byte_size, sha256]
+      properties:
+        kind:
+          type: string
+          enum: [image, video]
+        content_type:
+          type: string
+          enum: [image/jpeg, image/png, image/webp, video/mp4, video/webm]
+        byte_size:
+          type: integer
+          minimum: 1
+          maximum: 104857600
+          description: Declared byte size. Per-kind max (image 10 MiB, video 100 MiB) is enforced with 413 media_too_large.
+        sha256:
+          type: string
+          pattern: '^sha256:[0-9a-f]{64}$'
+    MediaUploadSession:
+      type: object
+      additionalProperties: false
+      required: [media_id, upload_id, upload_url, upload_token, expires_at, status, kind, content_type, byte_size, sha256]
+      properties:
+        media_id:
+          type: string
+          pattern: '^med_[A-Za-z0-9_-]{8,64}$'
+        upload_id:
+          type: string
+          pattern: '^upl_[A-Za-z0-9_-]{8,64}$'
+        upload_url:
+          type: string
+          minLength: 1
+          maxLength: 2048
+        upload_token:
+          type: string
+          minLength: 16
+          maxLength: 512
+        expires_at:
+          type: string
+          format: date-time
+        status:
+          const: pending_upload
+        kind:
+          type: string
+          enum: [image, video]
+        content_type:
+          type: string
+          enum: [image/jpeg, image/png, image/webp, video/mp4, video/webm]
+        byte_size:
+          type: integer
+          minimum: 1
+          maximum: 104857600
+        sha256:
+          type: string
+          pattern: '^sha256:[0-9a-f]{64}$'
+    MediaObject:
+      type: object
+      additionalProperties: false
+      required: [media_id, kind, content_type, byte_size, sha256, status, created_at]
+      properties:
+        media_id:
+          type: string
+          pattern: '^med_[A-Za-z0-9_-]{8,64}$'
+        kind:
+          type: string
+          enum: [image, video]
+        content_type:
+          type: string
+          enum: [image/jpeg, image/png, image/webp, video/mp4, video/webm]
+        byte_size:
+          type: integer
+          minimum: 1
+          maximum: 104857600
+        sha256:
+          type: string
+          pattern: '^sha256:[0-9a-f]{64}$'
+        status:
+          type: string
+          enum: [pending_upload, ready, expired, failed]
+        width:
+          type: integer
+          minimum: 1
+        height:
+          type: integer
+          minimum: 1
+        duration_ms:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+    Target:
+      type: object
+      additionalProperties: false
+      required: [channel, account_id]
+      properties:
+        channel:
+          type: string
+          enum: [instagram, facebook_page, red]
+        account_id:
+          type: string
+          pattern: '^acc_[A-Za-z0-9_-]{8,64}$'
+      description: At most one target per channel is allowed in a snapshot (duplicate channel -> 422 validation_error).
+    ResolvedMedia:
+      type: object
+      additionalProperties: false
+      required: [media_id, kind, content_type, byte_size, sha256]
+      properties:
+        media_id:
+          type: string
+          pattern: '^med_[A-Za-z0-9_-]{8,64}$'
+        kind:
+          type: string
+          enum: [image, video]
+        content_type:
+          type: string
+          enum: [image/jpeg, image/png, image/webp, video/mp4, video/webm]
+        byte_size:
+          type: integer
+          minimum: 1
+          maximum: 104857600
+        sha256:
+          type: string
+          pattern: '^sha256:[0-9a-f]{64}$'
+    BundleWriteRequest:
+      type: object
+      additionalProperties: false
+      required: [bundle, targets]
+      properties:
+        bundle:
+          $ref: '#/components/schemas/ContentBundle'
+        targets:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/Target'
+    ApprovalStatus:
+      type: string
+      enum: [pending, approved, rejected, superseded]
+      description: |
+        pending = awaiting Control Plane approval; approved = bound to approval_id,
+        snapshot_hash, resolved media digests and targets; rejected = refused; superseded =
+        replaced by a newer bundle revision and unusable for new jobs (hash unchanged).
+    Snapshot:
+      type: object
+      additionalProperties: false
+      required: [snapshot_id, bundle_id, revision, snapshot_hash, snapshot_schema_version, approval_status, targets, media, bundle, created_at]
+      properties:
+        snapshot_id:
+          type: string
+          pattern: '^snp_[A-Za-z0-9_-]{8,64}$'
+        bundle_id:
+          type: string
+          pattern: '^bdl_[A-Za-z0-9_-]{8,64}$'
+        revision:
+          type: integer
+          minimum: 1
+        snapshot_hash:
+          type: string
+          pattern: '^sha256:[0-9a-f]{64}$'
+          description: Domain-separated SHA-256 over canonical snapshot document (content, resolved media digests, targets). Immutable for the snapshot lifetime.
+        snapshot_schema_version:
+          const: '1.0'
+        approval_status:
+          $ref: '#/components/schemas/ApprovalStatus'
+        approval_id:
+          type: string
+          pattern: '^apr_[A-Za-z0-9_-]{8,64}$'
+          description: Present when an approval has been issued (approval_status=approved).
+        targets:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/Target'
+        media:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/ResolvedMedia'
+          description: Resolved same-tenant media metadata (digests bound into snapshot_hash), sorted by media_id.
+        bundle:
+          $ref: '#/components/schemas/ContentBundle'
+        created_at:
+          type: string
+          format: date-time
+      allOf:
+        - if:
+            required: [approval_status]
+            properties:
+              approval_status:
+                const: approved
+          then:
+            required: [approval_id]
+    BundleView:
+      type: object
+      additionalProperties: false
+      required: [bundle_id, latest_snapshot_id, latest_snapshot_hash, latest_approval_status, latest_revision, created_at]
+      properties:
+        bundle_id:
+          type: string
+          pattern: '^bdl_[A-Za-z0-9_-]{8,64}$'
+        latest_snapshot_id:
+          type: string
+          pattern: '^snp_[A-Za-z0-9_-]{8,64}$'
+        latest_snapshot_hash:
+          type: string
+          pattern: '^sha256:[0-9a-f]{64}$'
+        latest_approval_status:
+          $ref: '#/components/schemas/ApprovalStatus'
+        latest_revision:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+    CreateJobRequest:
+      type: object
+      additionalProperties: false
+      required: [snapshot_id, snapshot_hash]
+      properties:
+        snapshot_id:
+          type: string
+          pattern: '^snp_[A-Za-z0-9_-]{8,64}$'
+        snapshot_hash:
+          type: string
+          pattern: '^sha256:[0-9a-f]{64}$'
+      description: |
+        References the exact approved immutable snapshot. Do not send tenant_id, actor_id,
+        targets, or media in this request; tenant comes from the credential and targets are
+        bound in the snapshot/approval. Identity fields -> 422 identity_field_forbidden.
+    JobStatus:
+      type: string
+      enum: [pending, running, succeeded, failed, expired, canceled, unknown]
+      description: |
+        pending/running/succeeded/failed/expired/canceled/unknown. unknown means external
+        provider state is not known; it MUST NOT be automatically re-posted. One channel's
+        failure/unknown does not cancel or erase another channel's success.
+    ChildError:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+        message:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Safe message; MUST NOT contain secrets, tokens, raw provider bodies, or other-tenant data.
+        occurred_at:
+          type: string
+          format: date-time
+    ChildJob:
+      type: object
+      additionalProperties: false
+      required: [child_job_id, channel, account_id, status, attempts, created_at, updated_at]
+      properties:
+        child_job_id:
+          type: string
+          pattern: '^chd_[A-Za-z0-9_-]{8,64}$'
+        channel:
+          type: string
+          enum: [instagram, facebook_page, red]
+        account_id:
+          type: string
+          pattern: '^acc_[A-Za-z0-9_-]{8,64}$'
+        status:
+          $ref: '#/components/schemas/JobStatus'
+        external_id:
+          type: string
+          minLength: 1
+          maxLength: 512
+        external_url:
+          type: string
+          format: uri
+          pattern: '^https://[^\s"<>]+$'
+          maxLength: 2048
+        error:
+          $ref: '#/components/schemas/ChildError'
+        unknown_reason:
+          type: string
+          maxLength: 200
+        attempts:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    Job:
+      type: object
+      additionalProperties: false
+      required: [job_id, snapshot_id, snapshot_hash, approval_id, status, children, created_at, updated_at]
+      properties:
+        job_id:
+          type: string
+          pattern: '^job_[A-Za-z0-9_-]{8,64}$'
+        snapshot_id:
+          type: string
+          pattern: '^snp_[A-Za-z0-9_-]{8,64}$'
+        snapshot_hash:
+          type: string
+          pattern: '^sha256:[0-9a-f]{64}$'
+        approval_id:
+          type: string
+          pattern: '^apr_[A-Za-z0-9_-]{8,64}$'
+        status:
+          $ref: '#/components/schemas/JobStatus'
+        children:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/ChildJob'
+          description: One child per targeted channel; child uniqueness is (tenant_id, approval_id, channel).
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    JobList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Job'
+        next_cursor:
+          type: string
+          maxLength: 512
+    ErrorEnvelope:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, request_id]
+          properties:
+            code:
+              type: string
+              pattern: '^[a-z][a-z0-9_]*$'
+            message:
+              type: string
+              minLength: 1
+              maxLength: 500
+            request_id:
+              type: string
+              pattern: '^req_[A-Za-z0-9_-]{8,64}$'
+            details:
+              type: object
+              additionalProperties: true
+              description: Safe context only (field, limit, max, actual, state); never secrets or other-tenant data.
+  responses:
+    InvalidRequest400:
+      description: Malformed JSON or request syntax.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      x-error-codes: [invalid_request]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: invalid_request
+              message: Request body is not valid JSON.
+              request_id: req_01hxexample0001
+    InvalidClient401:
+      description: Invalid tenant client credential at token exchange.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      x-error-codes: [invalid_client]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: invalid_client
+              message: Client authentication failed.
+              request_id: req_01hxexample0002
+    Unauthenticated401:
+      description: Missing, invalid, expired, or revoked bearer credential.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      x-error-codes: [unauthenticated]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: unauthenticated
+              message: Missing or invalid bearer credential.
+              request_id: req_01hxexample0003
+    NotFound404:
+      description: Resource not found in the caller tenant. Also returned for resources of other tenants (indistinguishable).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      x-error-codes: [not_found]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: not_found
+              message: Resource not found.
+              request_id: req_01hxexample0004
+    TooManyRequests429:
+      description: Rate limit exceeded; honor Retry-After.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+        Retry-After:
+          schema: { type: integer, minimum: 1 }
+      x-error-codes: [rate_limited]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: rate_limited
+              message: Too many requests. Retry later.
+              request_id: req_01hxexample0005
+    TooLargeRequest413:
+      description: HTTP request body exceeds the request body size limit.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      x-error-codes: [request_too_large]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: request_too_large
+              message: Request body exceeds size limit.
+              request_id: req_01hxexample0006
+              details:
+                limit: http.request_body_max_bytes
+                max: 262144
+                actual: 300000
+    TooLargeBundle413:
+      description: Request body or ContentBundle size/count/total media limit exceeded.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      x-error-codes: [request_too_large, bundle_limit_exceeded]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: bundle_limit_exceeded
+              message: Content bundle exceeds a size or count limit.
+              request_id: req_01hxexample0007
+              details:
+                limit: content_bundle.body_max_chars
+                max: 5000
+                actual: 5001
+    TooLargeMedia413:
+      description: Request body or media bytes exceed a size limit.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      x-error-codes: [request_too_large, media_too_large]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: media_too_large
+              message: Media exceeds the per-kind size limit.
+              request_id: req_01hxexample0008
+              details:
+                limit: media.image.max_bytes
+                max: 10485760
+                actual: 20000000
+    ValidationError422:
+      description: Request validation failed.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      x-error-codes: [validation_error]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: validation_error
+              message: Request validation failed.
+              request_id: req_01hxexample0009
+              details:
+                field: Idempotency-Key
+    MediaUploadValidationError422:
+      description: Media upload declaration validation failed.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      x-error-codes: [validation_error, unsupported_media_type, identity_field_forbidden]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: unsupported_media_type
+              message: content_type is not allowed for the declared kind.
+              request_id: req_01hxexample0010
+              details:
+                field: content_type
+    UploadContentValidationError422:
+      description: Uploaded media content validation failed.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      x-error-codes: [validation_error, unsupported_media_type, media_size_mismatch, media_digest_mismatch]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: media_digest_mismatch
+              message: Uploaded bytes do not match the declared sha256.
+              request_id: req_01hxexample0011
+    BundleValidationError422:
+      description: ContentBundle or targets validation failed.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      x-error-codes: [validation_error, unsupported_schema_version, media_not_ready, identity_field_forbidden]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: unsupported_schema_version
+              message: ContentBundle schema_version is not supported.
+              request_id: req_01hxexample0012
+              details:
+                field: bundle.schema_version
+    JobValidationError422:
+      description: Job request validation failed (missing/invalid Idempotency-Key or body fields).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      x-error-codes: [validation_error, identity_field_forbidden]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: identity_field_forbidden
+              message: Identity fields are not accepted in request bodies.
+              request_id: req_01hxexample0013
+              details:
+                fields: [tenant_id]
+    UploadAlreadyCompleted409:
+      description: Upload session content was already completed.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      x-error-codes: [upload_already_completed]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: upload_already_completed
+              message: Upload session was already completed.
+              request_id: req_01hxexample0014
+    UploadExpired410:
+      description: Upload session expired.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      x-error-codes: [upload_expired]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: upload_expired
+              message: Upload session expired. Create a new upload session.
+              request_id: req_01hxexample0015
+    SnapshotImmutable409:
+      description: Snapshot mutation is rejected; create a new revision and obtain fresh approval.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      x-error-codes: [snapshot_immutable]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: snapshot_immutable
+              message: Snapshots are immutable. Create a new revision for changes.
+              request_id: req_01hxexample0016
+    JobConflict409:
+      description: Job creation conflict (idempotency, snapshot hash/state, approval).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      x-error-codes: [idempotency_key_conflict, snapshot_hash_mismatch, snapshot_superseded, approval_required, approval_already_used]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: idempotency_key_conflict
+              message: Idempotency-Key was already used with a different payload.
+              request_id: req_01hxexample0017

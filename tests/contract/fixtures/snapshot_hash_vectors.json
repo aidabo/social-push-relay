@@ -1,0 +1,279 @@
+{
+  "description": "Normative snapshot hash vectors. snapshot_hash = \"sha256:\" + hex(SHA-256(UTF8(\"social-push-relay/snapshot/v1\\n\") || canonical_json(snapshot_document))). resolved_media uses fixture metadata from tests/contract/fixtures_util.py.",
+  "snapshot_schema_version": "1.0",
+  "domain_prefix": "social-push-relay/snapshot/v1",
+  "vectors": [
+    {
+      "name": "ja_instagram_minimal",
+      "bundle": {
+        "schema_version": "1.0",
+        "locale": "ja",
+        "body": "自治会からのお知らせです。",
+        "media": [
+          {
+            "media_id": "med_image_0001",
+            "kind": "image",
+            "alt_text": "会場の写真"
+          }
+        ],
+        "links": [
+          {
+            "url": "https://example.org/notice",
+            "label": "詳細"
+          }
+        ]
+      },
+      "targets": [
+        {
+          "channel": "instagram",
+          "account_id": "acc_tenant_a_0001"
+        }
+      ],
+      "resolved_media": [
+        {
+          "media_id": "med_image_0001",
+          "kind": "image",
+          "content_type": "image/jpeg",
+          "byte_size": 1024,
+          "sha256": "sha256:79f7678d37689832928c808eb565b7ad7f9b70e1198df239a7c5f1fa40d34a37"
+        }
+      ],
+      "expected_snapshot_hash": "sha256:10c6968e67c916afd69ea9bb5ba51269cf6dc02ae45629d1e4834e76ae869b44",
+      "expected_canonical_document": "{\"bundle\":{\"body\":\"自治会からのお知らせです。\",\"links\":[{\"label\":\"詳細\",\"url\":\"https://example.org/notice\"}],\"locale\":\"ja\",\"media\":[{\"alt_text\":\"会場の写真\",\"kind\":\"image\",\"media_id\":\"med_image_0001\"}],\"schema_version\":\"1.0\"},\"media\":[{\"byte_size\":1024,\"content_type\":\"image/jpeg\",\"kind\":\"image\",\"media_id\":\"med_image_0001\",\"sha256\":\"sha256:79f7678d37689832928c808eb565b7ad7f9b70e1198df239a7c5f1fa40d34a37\"}],\"snapshot_schema_version\":\"1.0\",\"targets\":[{\"account_id\":\"acc_tenant_a_0001\",\"channel\":\"instagram\"}]}"
+    },
+    {
+      "name": "estate_multi_channel_with_overrides",
+      "bundle": {
+        "schema_version": "1.0",
+        "locale": "zh-CN",
+        "title": "秋季社区活动",
+        "body": "本周六在社区广场举办秋季活动，欢迎参加。",
+        "links": [
+          {
+            "url": "https://example.org/estate/autumn",
+            "label": "活动详情"
+          },
+          {
+            "url": "https://example.org/estate/map"
+          }
+        ],
+        "media": [
+          {
+            "media_id": "med_image_0001",
+            "kind": "image",
+            "alt_text": "活动海报"
+          },
+          {
+            "media_id": "med_image_0002",
+            "kind": "image",
+            "caption": "去年の様子"
+          },
+          {
+            "media_id": "med_video_0001",
+            "kind": "video",
+            "caption": "会場の案内"
+          }
+        ],
+        "channel_overrides": {
+          "instagram": {
+            "body": "Instagram向けの短い案内です。",
+            "media_ids": [
+              "med_image_0001"
+            ]
+          },
+          "facebook_page": {
+            "title": "秋季活动通知",
+            "media_ids": [
+              "med_image_0001",
+              "med_image_0002",
+              "med_video_0001"
+            ]
+          },
+          "red": {
+            "body": "小红书向けの案内です。",
+            "media_ids": [
+              "med_image_0002"
+            ]
+          }
+        }
+      },
+      "targets": [
+        {
+          "channel": "facebook_page",
+          "account_id": "acc_estate_fb_0001"
+        },
+        {
+          "channel": "red",
+          "account_id": "acc_estate_red_001"
+        }
+      ],
+      "resolved_media": [
+        {
+          "media_id": "med_image_0001",
+          "kind": "image",
+          "content_type": "image/jpeg",
+          "byte_size": 1024,
+          "sha256": "sha256:79f7678d37689832928c808eb565b7ad7f9b70e1198df239a7c5f1fa40d34a37"
+        },
+        {
+          "media_id": "med_image_0002",
+          "kind": "image",
+          "content_type": "image/jpeg",
+          "byte_size": 1024,
+          "sha256": "sha256:7f5d6d1b07f10a27df01dbb4e7bb156be6b4578510e1a963955dbb9cb59a8285"
+        },
+        {
+          "media_id": "med_video_0001",
+          "kind": "video",
+          "content_type": "video/mp4",
+          "byte_size": 2048,
+          "sha256": "sha256:39ac8ba5ab505cf0eaf99b94ad019da4fe20d4d6c9086907b102b2dcc9228f1c"
+        }
+      ],
+      "expected_snapshot_hash": "sha256:dd91e35a7c4a9a6649bbe4246d0e86699c28df4b8f51385fd14485ba6dada356",
+      "expected_canonical_document": "{\"bundle\":{\"body\":\"本周六在社区广场举办秋季活动，欢迎参加。\",\"channel_overrides\":{\"facebook_page\":{\"media_ids\":[\"med_image_0001\",\"med_image_0002\",\"med_video_0001\"],\"title\":\"秋季活动通知\"},\"instagram\":{\"body\":\"Instagram向けの短い案内です。\",\"media_ids\":[\"med_image_0001\"]},\"red\":{\"body\":\"小红书向けの案内です。\",\"media_ids\":[\"med_image_0002\"]}},\"links\":[{\"label\":\"活动详情\",\"url\":\"https://example.org/estate/autumn\"},{\"url\":\"https://example.org/estate/map\"}],\"locale\":\"zh-CN\",\"media\":[{\"alt_text\":\"活动海报\",\"kind\":\"image\",\"media_id\":\"med_image_0001\"},{\"caption\":\"去年の様子\",\"kind\":\"image\",\"media_id\":\"med_image_0002\"},{\"caption\":\"会場の案内\",\"kind\":\"video\",\"media_id\":\"med_video_0001\"}],\"schema_version\":\"1.0\",\"title\":\"秋季社区活动\"},\"media\":[{\"byte_size\":1024,\"content_type\":\"image/jpeg\",\"kind\":\"image\",\"media_id\":\"med_image_0001\",\"sha256\":\"sha256:79f7678d37689832928c808eb565b7ad7f9b70e1198df239a7c5f1fa40d34a37\"},{\"byte_size\":1024,\"content_type\":\"image/jpeg\",\"kind\":\"image\",\"media_id\":\"med_image_0002\",\"sha256\":\"sha256:7f5d6d1b07f10a27df01dbb4e7bb156be6b4578510e1a963955dbb9cb59a8285\"},{\"byte_size\":2048,\"content_type\":\"video/mp4\",\"kind\":\"video\",\"media_id\":\"med_video_0001\",\"sha256\":\"sha256:39ac8ba5ab505cf0eaf99b94ad019da4fe20d4d6c9086907b102b2dcc9228f1c\"}],\"snapshot_schema_version\":\"1.0\",\"targets\":[{\"account_id\":\"acc_estate_fb_0001\",\"channel\":\"facebook_page\"},{\"account_id\":\"acc_estate_red_001\",\"channel\":\"red\"}]}"
+    },
+    {
+      "name": "en_video_and_links",
+      "bundle": {
+        "schema_version": "1.0",
+        "locale": "en",
+        "title": "Community update",
+        "body": "Watch the short update and see the event page for details.",
+        "links": [
+          {
+            "url": "https://example.org/community/update",
+            "label": "Event page"
+          }
+        ],
+        "media": [
+          {
+            "media_id": "med_video_0001",
+            "kind": "video",
+            "alt_text": "Short update video"
+          },
+          {
+            "media_id": "med_video_0002",
+            "kind": "video"
+          }
+        ]
+      },
+      "targets": [
+        {
+          "channel": "instagram",
+          "account_id": "acc_tenant_a_0002"
+        }
+      ],
+      "resolved_media": [
+        {
+          "media_id": "med_video_0001",
+          "kind": "video",
+          "content_type": "video/mp4",
+          "byte_size": 2048,
+          "sha256": "sha256:39ac8ba5ab505cf0eaf99b94ad019da4fe20d4d6c9086907b102b2dcc9228f1c"
+        },
+        {
+          "media_id": "med_video_0002",
+          "kind": "video",
+          "content_type": "video/mp4",
+          "byte_size": 2048,
+          "sha256": "sha256:c67133aa9fa12a8a69c085476f443d561c0500f389b8e3652af89f4292cac667"
+        }
+      ],
+      "expected_snapshot_hash": "sha256:af97fceeef59d93c1222060d7f54bca9f82f73c2d068aadb9ff64cb83af9a609",
+      "expected_canonical_document": "{\"bundle\":{\"body\":\"Watch the short update and see the event page for details.\",\"links\":[{\"label\":\"Event page\",\"url\":\"https://example.org/community/update\"}],\"locale\":\"en\",\"media\":[{\"alt_text\":\"Short update video\",\"kind\":\"video\",\"media_id\":\"med_video_0001\"},{\"kind\":\"video\",\"media_id\":\"med_video_0002\"}],\"schema_version\":\"1.0\",\"title\":\"Community update\"},\"media\":[{\"byte_size\":2048,\"content_type\":\"video/mp4\",\"kind\":\"video\",\"media_id\":\"med_video_0001\",\"sha256\":\"sha256:39ac8ba5ab505cf0eaf99b94ad019da4fe20d4d6c9086907b102b2dcc9228f1c\"},{\"byte_size\":2048,\"content_type\":\"video/mp4\",\"kind\":\"video\",\"media_id\":\"med_video_0002\",\"sha256\":\"sha256:c67133aa9fa12a8a69c085476f443d561c0500f389b8e3652af89f4292cac667\"}],\"snapshot_schema_version\":\"1.0\",\"targets\":[{\"account_id\":\"acc_tenant_a_0002\",\"channel\":\"instagram\"}]}"
+    },
+    {
+      "name": "estate_reversed_target_order",
+      "bundle": {
+        "schema_version": "1.0",
+        "locale": "zh-CN",
+        "title": "秋季社区活动",
+        "body": "本周六在社区广场举办秋季活动，欢迎参加。",
+        "links": [
+          {
+            "url": "https://example.org/estate/autumn",
+            "label": "活动详情"
+          },
+          {
+            "url": "https://example.org/estate/map"
+          }
+        ],
+        "media": [
+          {
+            "media_id": "med_image_0001",
+            "kind": "image",
+            "alt_text": "活动海报"
+          },
+          {
+            "media_id": "med_image_0002",
+            "kind": "image",
+            "caption": "去年の様子"
+          },
+          {
+            "media_id": "med_video_0001",
+            "kind": "video",
+            "caption": "会場の案内"
+          }
+        ],
+        "channel_overrides": {
+          "instagram": {
+            "body": "Instagram向けの短い案内です。",
+            "media_ids": [
+              "med_image_0001"
+            ]
+          },
+          "facebook_page": {
+            "title": "秋季活动通知",
+            "media_ids": [
+              "med_image_0001",
+              "med_image_0002",
+              "med_video_0001"
+            ]
+          },
+          "red": {
+            "body": "小红书向けの案内です。",
+            "media_ids": [
+              "med_image_0002"
+            ]
+          }
+        }
+      },
+      "targets": [
+        {
+          "channel": "red",
+          "account_id": "acc_estate_red_001"
+        },
+        {
+          "channel": "facebook_page",
+          "account_id": "acc_estate_fb_0001"
+        }
+      ],
+      "resolved_media": [
+        {
+          "media_id": "med_image_0001",
+          "kind": "image",
+          "content_type": "image/jpeg",
+          "byte_size": 1024,
+          "sha256": "sha256:79f7678d37689832928c808eb565b7ad7f9b70e1198df239a7c5f1fa40d34a37"
+        },
+        {
+          "media_id": "med_image_0002",
+          "kind": "image",
+          "content_type": "image/jpeg",
+          "byte_size": 1024,
+          "sha256": "sha256:7f5d6d1b07f10a27df01dbb4e7bb156be6b4578510e1a963955dbb9cb59a8285"
+        },
+        {
+          "media_id": "med_video_0001",
+          "kind": "video",
+          "content_type": "video/mp4",
+          "byte_size": 2048,
+          "sha256": "sha256:39ac8ba5ab505cf0eaf99b94ad019da4fe20d4d6c9086907b102b2dcc9228f1c"
+        }
+      ],
+      "expected_snapshot_hash": "sha256:dd91e35a7c4a9a6649bbe4246d0e86699c28df4b8f51385fd14485ba6dada356",
+      "expected_canonical_document": "{\"bundle\":{\"body\":\"本周六在社区广场举办秋季活动，欢迎参加。\",\"channel_overrides\":{\"facebook_page\":{\"media_ids\":[\"med_image_0001\",\"med_image_0002\",\"med_video_0001\"],\"title\":\"秋季活动通知\"},\"instagram\":{\"body\":\"Instagram向けの短い案内です。\",\"media_ids\":[\"med_image_0001\"]},\"red\":{\"body\":\"小红书向けの案内です。\",\"media_ids\":[\"med_image_0002\"]}},\"links\":[{\"label\":\"活动详情\",\"url\":\"https://example.org/estate/autumn\"},{\"url\":\"https://example.org/estate/map\"}],\"locale\":\"zh-CN\",\"media\":[{\"alt_text\":\"活动海报\",\"kind\":\"image\",\"media_id\":\"med_image_0001\"},{\"caption\":\"去年の様子\",\"kind\":\"image\",\"media_id\":\"med_image_0002\"},{\"caption\":\"会場の案内\",\"kind\":\"video\",\"media_id\":\"med_video_0001\"}],\"schema_version\":\"1.0\",\"title\":\"秋季社区活动\"},\"media\":[{\"byte_size\":1024,\"content_type\":\"image/jpeg\",\"kind\":\"image\",\"media_id\":\"med_image_0001\",\"sha256\":\"sha256:79f7678d37689832928c808eb565b7ad7f9b70e1198df239a7c5f1fa40d34a37\"},{\"byte_size\":1024,\"content_type\":\"image/jpeg\",\"kind\":\"image\",\"media_id\":\"med_image_0002\",\"sha256\":\"sha256:7f5d6d1b07f10a27df01dbb4e7bb156be6b4578510e1a963955dbb9cb59a8285\"},{\"byte_size\":2048,\"content_type\":\"video/mp4\",\"kind\":\"video\",\"media_id\":\"med_video_0001\",\"sha256\":\"sha256:39ac8ba5ab505cf0eaf99b94ad019da4fe20d4d6c9086907b102b2dcc9228f1c\"}],\"snapshot_schema_version\":\"1.0\",\"targets\":[{\"account_id\":\"acc_estate_fb_0001\",\"channel\":\"facebook_page\"},{\"account_id\":\"acc_estate_red_001\",\"channel\":\"red\"}]}"
+    }
+  ]
+}

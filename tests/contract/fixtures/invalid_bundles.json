@@ -1,0 +1,328 @@
+{
+  "cases": [
+    {
+      "name": "missing_schema_version",
+      "payload": {
+        "bundle": {"locale": "ja", "body": "本文"},
+        "targets": [{"channel": "instagram", "account_id": "acc_tenant_a_0001"}]
+      },
+      "expected_status": 422,
+      "expected_code": "validation_error"
+    },
+    {
+      "name": "unsupported_schema_version",
+      "payload": {
+        "bundle": {"schema_version": "2.0", "locale": "ja", "body": "本文"},
+        "targets": [{"channel": "instagram", "account_id": "acc_tenant_a_0001"}]
+      },
+      "expected_status": 422,
+      "expected_code": "unsupported_schema_version"
+    },
+    {
+      "name": "blank_body",
+      "payload": {
+        "bundle": {"schema_version": "1.0", "locale": "ja", "body": "   \n"},
+        "targets": [{"channel": "instagram", "account_id": "acc_tenant_a_0001"}]
+      },
+      "expected_status": 422,
+      "expected_code": "validation_error"
+    },
+    {
+      "name": "missing_locale",
+      "payload": {
+        "bundle": {"schema_version": "1.0", "body": "本文"},
+        "targets": [{"channel": "instagram", "account_id": "acc_tenant_a_0001"}]
+      },
+      "expected_status": 422,
+      "expected_code": "validation_error"
+    },
+    {
+      "name": "invalid_locale",
+      "payload": {
+        "bundle": {"schema_version": "1.0", "locale": "日本語", "body": "本文"},
+        "targets": [{"channel": "instagram", "account_id": "acc_tenant_a_0001"}]
+      },
+      "expected_status": 422,
+      "expected_code": "validation_error"
+    },
+    {
+      "name": "insecure_link",
+      "payload": {
+        "bundle": {
+          "schema_version": "1.0",
+          "locale": "ja",
+          "body": "本文",
+          "links": [{"url": "http://example.org/notice"}]
+        },
+        "targets": [{"channel": "instagram", "account_id": "acc_tenant_a_0001"}]
+      },
+      "expected_status": 422,
+      "expected_code": "validation_error"
+    },
+    {
+      "name": "media_external_url_field",
+      "payload": {
+        "bundle": {
+          "schema_version": "1.0",
+          "locale": "ja",
+          "body": "本文",
+          "media": [
+            {
+              "media_id": "med_image_0001",
+              "kind": "image",
+              "url": "https://example.org/image.jpg"
+            }
+          ]
+        },
+        "targets": [{"channel": "instagram", "account_id": "acc_tenant_a_0001"}]
+      },
+      "expected_status": 422,
+      "expected_code": "validation_error"
+    },
+    {
+      "name": "media_too_many_items",
+      "payload": {
+        "bundle": {
+          "schema_version": "1.0",
+          "locale": "ja",
+          "body": "本文",
+          "media": [
+            {"media_id": "med_image_0001", "kind": "image"},
+            {"media_id": "med_image_0002", "kind": "image"},
+            {"media_id": "med_image_0003", "kind": "image"},
+            {"media_id": "med_image_0004", "kind": "image"},
+            {"media_id": "med_image_0005", "kind": "image"},
+            {"media_id": "med_image_0006", "kind": "image"},
+            {"media_id": "med_image_0007", "kind": "image"},
+            {"media_id": "med_image_0008", "kind": "image"},
+            {"media_id": "med_image_0009", "kind": "image"},
+            {"media_id": "med_image_0010", "kind": "image"},
+            {"media_id": "med_image_0011", "kind": "image"}
+          ]
+        },
+        "targets": [{"channel": "instagram", "account_id": "acc_tenant_a_0001"}]
+      },
+      "expected_status": 413,
+      "expected_code": "bundle_limit_exceeded",
+      "expected_limit": "content_bundle.media_max_items"
+    },
+    {
+      "name": "videos_over_limit",
+      "payload": {
+        "bundle": {
+          "schema_version": "1.0",
+          "locale": "ja",
+          "body": "本文",
+          "media": [
+            {"media_id": "med_video_0001", "kind": "video"},
+            {"media_id": "med_video_0002", "kind": "video"},
+            {"media_id": "med_video_0003", "kind": "video"},
+            {"media_id": "med_video_0004", "kind": "video"},
+            {"media_id": "med_video_0005", "kind": "video"}
+          ]
+        },
+        "targets": [{"channel": "instagram", "account_id": "acc_tenant_a_0001"}]
+      },
+      "expected_status": 413,
+      "expected_code": "bundle_limit_exceeded",
+      "expected_limit": "content_bundle.videos_max_items"
+    },
+    {
+      "name": "total_media_bytes_over",
+      "payload": {
+        "bundle": {
+          "schema_version": "1.0",
+          "locale": "ja",
+          "body": "本文",
+          "media": [
+            {"media_id": "med_video_0001", "kind": "video"},
+            {"media_id": "med_video_0002", "kind": "video"},
+            {"media_id": "med_video_0003", "kind": "video"},
+            {"media_id": "med_video_0004", "kind": "video"}
+          ]
+        },
+        "targets": [{"channel": "instagram", "account_id": "acc_tenant_a_0001"}]
+      },
+      "media_setup": {
+        "overrides": {
+          "med_video_0001": {"byte_size": 104857600},
+          "med_video_0002": {"byte_size": 104857600},
+          "med_video_0003": {"byte_size": 104857600},
+          "med_video_0004": {"byte_size": 104857600}
+        }
+      },
+      "expected_status": 413,
+      "expected_code": "bundle_limit_exceeded",
+      "expected_limit": "content_bundle.media_total_max_bytes"
+    },
+    {
+      "name": "duplicate_media_id",
+      "payload": {
+        "bundle": {
+          "schema_version": "1.0",
+          "locale": "ja",
+          "body": "本文",
+          "media": [
+            {"media_id": "med_image_0001", "kind": "image"},
+            {"media_id": "med_image_0001", "kind": "image"}
+          ]
+        },
+        "targets": [{"channel": "instagram", "account_id": "acc_tenant_a_0001"}]
+      },
+      "expected_status": 422,
+      "expected_code": "validation_error"
+    },
+    {
+      "name": "override_media_not_in_bundle",
+      "payload": {
+        "bundle": {
+          "schema_version": "1.0",
+          "locale": "ja",
+          "body": "本文",
+          "media": [{"media_id": "med_image_0001", "kind": "image"}],
+          "channel_overrides": {
+            "instagram": {"media_ids": ["med_image_9999"]}
+          }
+        },
+        "targets": [{"channel": "instagram", "account_id": "acc_tenant_a_0001"}]
+      },
+      "expected_status": 422,
+      "expected_code": "validation_error"
+    },
+    {
+      "name": "unknown_channel_override",
+      "payload": {
+        "bundle": {
+          "schema_version": "1.0",
+          "locale": "ja",
+          "body": "本文",
+          "channel_overrides": {"tiktok": {"body": "別の本文"}}
+        },
+        "targets": [{"channel": "instagram", "account_id": "acc_tenant_a_0001"}]
+      },
+      "expected_status": 422,
+      "expected_code": "validation_error"
+    },
+    {
+      "name": "duplicate_target_channel",
+      "payload": {
+        "bundle": {"schema_version": "1.0", "locale": "ja", "body": "本文"},
+        "targets": [
+          {"channel": "instagram", "account_id": "acc_tenant_a_0001"},
+          {"channel": "instagram", "account_id": "acc_tenant_a_0002"}
+        ]
+      },
+      "expected_status": 422,
+      "expected_code": "validation_error"
+    },
+    {
+      "name": "media_not_ready",
+      "payload": {
+        "bundle": {
+          "schema_version": "1.0",
+          "locale": "ja",
+          "body": "本文",
+          "media": [{"media_id": "med_image_0001", "kind": "image"}]
+        },
+        "targets": [{"channel": "instagram", "account_id": "acc_tenant_a_0001"}]
+      },
+      "media_setup": {
+        "overrides": {"med_image_0001": {"status": "pending_upload"}}
+      },
+      "expected_status": 422,
+      "expected_code": "media_not_ready"
+    },
+    {
+      "name": "media_other_tenant",
+      "payload": {
+        "bundle": {
+          "schema_version": "1.0",
+          "locale": "ja",
+          "body": "本文",
+          "media": [{"media_id": "med_image_0001", "kind": "image"}]
+        },
+        "targets": [{"channel": "instagram", "account_id": "acc_tenant_a_0001"}]
+      },
+      "media_setup": {"tenant_b": ["med_image_0001"]},
+      "expected_status": 404,
+      "expected_code": "not_found"
+    },
+    {
+      "name": "media_missing",
+      "payload": {
+        "bundle": {
+          "schema_version": "1.0",
+          "locale": "ja",
+          "body": "本文",
+          "media": [{"media_id": "med_image_0001", "kind": "image"}]
+        },
+        "targets": [{"channel": "instagram", "account_id": "acc_tenant_a_0001"}]
+      },
+      "media_setup": {"remove": ["med_image_0001"]},
+      "expected_status": 404,
+      "expected_code": "not_found"
+    },
+    {
+      "name": "media_kind_mismatch",
+      "payload": {
+        "bundle": {
+          "schema_version": "1.0",
+          "locale": "ja",
+          "body": "本文",
+          "media": [{"media_id": "med_image_0001", "kind": "image"}]
+        },
+        "targets": [{"channel": "instagram", "account_id": "acc_tenant_a_0001"}]
+      },
+      "media_setup": {
+        "overrides": {
+          "med_image_0001": {"kind": "video", "content_type": "video/mp4"}
+        }
+      },
+      "expected_status": 422,
+      "expected_code": "validation_error"
+    },
+    {
+      "name": "identity_field_in_bundle",
+      "payload": {
+        "bundle": {
+          "schema_version": "1.0",
+          "locale": "ja",
+          "body": "本文",
+          "tenant_id": "tenant_b"
+        },
+        "targets": [{"channel": "instagram", "account_id": "acc_tenant_a_0001"}]
+      },
+      "expected_status": 422,
+      "expected_code": "identity_field_forbidden"
+    },
+    {
+      "name": "identity_field_top_level",
+      "payload": {
+        "bundle": {"schema_version": "1.0", "locale": "ja", "body": "本文"},
+        "targets": [{"channel": "instagram", "account_id": "acc_tenant_a_0001"}],
+        "actor_id": "user-spoofed"
+      },
+      "expected_status": 422,
+      "expected_code": "identity_field_forbidden"
+    },
+    {
+      "name": "extra_top_level_field",
+      "payload": {
+        "bundle": {"schema_version": "1.0", "locale": "ja", "body": "本文"},
+        "targets": [{"channel": "instagram", "account_id": "acc_tenant_a_0001"}],
+        "not_allowed": true
+      },
+      "expected_status": 422,
+      "expected_code": "validation_error"
+    },
+    {
+      "name": "no_targets",
+      "payload": {
+        "bundle": {"schema_version": "1.0", "locale": "ja", "body": "本文"},
+        "targets": []
+      },
+      "expected_status": 422,
+      "expected_code": "validation_error"
+    }
+  ]
+}
