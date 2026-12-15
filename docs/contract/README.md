@@ -22,6 +22,7 @@ contract tests（正本の判定 vector と一致することを確かめる試�
 | [media.md](media.md) | 画像・動画の upload / 取得 / media auth / 上限 |
 | [snapshot-approval.md](snapshot-approval.md) | 承認済み snapshot hash の不変性・正規化・変更時の再承認 |
 | [idempotency.md](idempotency.md) | 同一 key の再送・payload 違い・処理中・失敗後・unknown の規則 |
+| [job-status.md](job-status.md) | child の 7 状態と、parent job の状態集約（`partially_succeeded` を含む） |
 | [errors.md](errors.md) | エラー envelope・コード表・秘密値と越境情報の非露出 |
 | `tests/contract/` | 契約の検査テストと test vector（実行方法は下） |
 
@@ -44,6 +45,7 @@ contract tests（正本の判定 vector と一致することを確かめる試�
 | 承認済み snapshot hash が不変で、変更時に再承認へ戻る（AC-02・AC-19 の契約側） | [snapshot-approval.md](snapshot-approval.md)・`snapshot_hash_vectors.json` | `test_snapshot_approval.py` |
 | tenant-scoped client credential、認証なし／越境／未承認アクセスの拒否を OpenAPI とテストで示す（AC-03 / CT-AUTH-01〜03・AC-16 / CT-NEG-01〜04） | [openapi.v1.yaml](openapi.v1.yaml)・[auth.md](auth.md)・[errors.md](errors.md) | `test_auth_rejections.py`・`test_openapi_contract.py` |
 | 同一 key の payload 違い・処理中・失敗後・外部状態不明時の idempotency 規則が定義される（AC-07 の契約側） | [idempotency.md](idempotency.md)・OpenAPI `createJob` | `test_idempotency.py` |
+| 部分成功が parent に記録される（AC-06 の API 契約側） | [job-status.md](job-status.md)・OpenAPI `JobStatus` / `ChildJobStatus` | `test_idempotency.py`・`test_openapi_contract.py` |
 
 `verification-matrix.md` の evidence 欄は、契約 task が持つ行（AC-02・AC-03・AC-16）に
 この task の成果物を記録する。実装 task（control-plane・runner・adapters など）は、

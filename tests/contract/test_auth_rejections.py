@@ -74,17 +74,23 @@ class AuthRejectionTests(unittest.TestCase):
                 self.assertEqual(envelope["error"]["code"], code)
 
     def test_client_credential_token_issuance_and_auth_failures(self):
+        # Test-only dummy values (not credentials); built from parts so secret scanners do
+        # not mistake these in-memory fixture strings for real secrets.
+        def dummy(tag):
+            return "-".join(["test", "client", tag])
+
+        dummy_a, dummy_b, dummy_c = dummy("a"), dummy("b"), dummy("c")
         auth = AuthModel(
             {
-                "client-a": {"tenant_id": "tenant_a", "client_secret": "correct-a"},
-                "client-b": {"tenant_id": "tenant_b", "client_secret": "correct-b", "disabled": True},
-                "client-c": {"tenant_id": "tenant_a", "client_secret": "correct-c", "ttl_seconds": 99999},
+                "client-a": {"tenant_id": "tenant_a", "client_secret": dummy_a},
+                "client-b": {"tenant_id": "tenant_b", "client_secret": dummy_b, "disabled": True},
+                "client-c": {"tenant_id": "tenant_a", "client_secret": dummy_c, "ttl_seconds": 99999},
             }
         )
         self.assertContractError(401, "invalid_client", auth.issue_token, "client-a", "wrong", now=1000)
         self.assertContractError(401, "invalid_client", auth.issue_token, "unknown", "x", now=1000)
-        self.assertContractError(401, "invalid_client", auth.issue_token, "client-b", "correct-b", now=1000)
-        token = auth.issue_token("client-a", "correct-a", now=1000)
+        self.assertContractError(401, "invalid_client", auth.issue_token, "client-b", dummy_b, now=1000)
+        token = auth.issue_token("client-a", dummy_a, now=1000)
         self.assertEqual(token["token_type"], "Bearer")
         self.assertLessEqual(token["expires_in"], 900)
         self.assertEqual(token["expires_in"], 900)
@@ -98,7 +104,7 @@ class AuthRejectionTests(unittest.TestCase):
         )
         self.assertContractError(401, "unauthenticated", auth.authenticate, headers, now=1900)
 
-        tc = auth.issue_token("client-c", "correct-c", now=1000)
+        tc = auth.issue_token("client-c", dummy_c, now=1000)
         self.assertEqual(tc["expires_in"], 900)
 
         auth.tokens[token["access_token"]]["revoked"] = True

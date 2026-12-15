@@ -400,7 +400,23 @@ def canonical_json(value) -> str:
     )
 
 
+def _assert_ascii_keys(value) -> None:
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if not isinstance(key, str) or not key.isascii():
+                raise ContractError(
+                    422,
+                    "validation_error",
+                    {"field": "keys", "reason": "ascii_keys_required"},
+                )
+            _assert_ascii_keys(child)
+    elif isinstance(value, list):
+        for item in value:
+            _assert_ascii_keys(item)
+
+
 def snapshot_document(bundle: dict, resolved_media: list, targets: list) -> dict:
+    _assert_ascii_keys(bundle)
     media = [
         {
             "media_id": item["media_id"],
@@ -535,6 +551,18 @@ class BundleStore:
         record["approval_status"] = "approved"
         return approval_id
 
+    def reject_snapshot(self, tenant_id: str, snapshot_id: str) -> None:
+        record = self.snapshots.get(snapshot_id)
+        if record is None or record["tenant_id"] != tenant_id:
+            raise ContractError(404, "not_found")
+        if record["approval_status"] != "pending":
+            raise ContractError(
+                409,
+                "approval_required",
+                {"approval_status": record["approval_status"]},
+            )
+        record["approval_status"] = "rejected"
+
     def patch_snapshot(self, tenant_id: str, snapshot_id: str) -> None:
         record = self.snapshots.get(snapshot_id)
         if record is None or record["tenant_id"] != tenant_id:
@@ -563,6 +591,36 @@ class BundleStore:
 
 
 _IDEMPOTENCY_RE = re.compile(LIMITS["idempotency_key"]["pattern"])
+
+CHILD_STATUSES = (
+    "pending",
+    "running",
+    "succeeded",
+    "failed",
+    "expired",
+    "canceled",
+    "unknown",
+)
+
+
+def aggregate_parent_status(child_statuses: list) -> str:
+    """Deterministic parent job status aggregation (docs/contract/job-status.md)."""
+    if not child_statuses:
+        raise ValueError("child_statuses must not be empty")
+    if all(status == child_statuses[0] for status in child_statuses):
+        return child_statuses[0]
+    if any(status in ("pending", "running") for status in child_statuses):
+        return "running"
+    # All children are terminal and mixed.
+    if "unknown" in child_statuses:
+        return "unknown"
+    if "succeeded" in child_statuses:
+        return "partially_succeeded"
+    if "failed" in child_statuses:
+        return "failed"
+    if "canceled" in child_statuses:
+        return "canceled"
+    return "expired"
 
 
 class JobService:
@@ -699,6 +757,8 @@ class JobService:
                 break
         if target_child is None:
             raise ContractError(404, "not_found")
+        if status not in CHILD_STATUSES:
+            raise ContractError(422, "validation_error", {"field": "status"})
         now = utc_now()
         target_child["status"] = status
         target_child["updated_at"] = now
@@ -712,11 +772,9 @@ class JobService:
             target_child["unknown_reason"] = unknown_reason
         if attempts is not None:
             target_child["attempts"] = attempts
-        statuses = {child["status"] for child in public["children"]}
-        if len(statuses) == 1:
-            public["status"] = next(iter(statuses))
-        elif "running" in statuses:
-            public["status"] = "running"
+        public["status"] = aggregate_parent_status(
+            [child["status"] for child in public["children"]]
+        )
         public["updated_at"] = now
         return copy.deepcopy(public)
 

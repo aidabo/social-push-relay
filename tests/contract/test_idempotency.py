@@ -304,12 +304,55 @@ class IdempotencyTests(unittest.TestCase):
         stored = fx["jobs"].get_job(fx["tenant"], job["job_id"])
         states = {c["channel"]: c["status"] for c in stored["children"]}
         self.assertEqual(states, {"facebook_page": "succeeded", "red": "unknown"})
+        self.assertEqual(stored["status"], "unknown")
         # Unknown channel is not auto-reposted by replaying the idempotency key.
         replay = fx["jobs"].create_job(
             fx["tenant"], {"Idempotency-Key": "partial-key-0001"}, self.job_payload(fx["snapshot"])
         )
         self.assertTrue(replay["replayed"])
         self.assertEqual({c["channel"]: c["status"] for c in replay["job"]["children"]}, states)
+        self.assertEqual(replay["job"]["status"], "unknown")
+
+    def test_parent_status_aggregation_for_partial_success(self):
+        cases = [
+            (["pending", "pending"], "pending"),
+            (["running", "pending"], "running"),
+            (["succeeded", "running"], "running"),
+            (["succeeded", "pending"], "running"),
+            (["succeeded", "succeeded"], "succeeded"),
+            (["succeeded", "failed"], "partially_succeeded"),
+            (["succeeded", "expired"], "partially_succeeded"),
+            (["succeeded", "canceled"], "partially_succeeded"),
+            (["succeeded", "unknown"], "unknown"),
+            (["failed", "unknown"], "unknown"),
+            (["failed", "expired"], "failed"),
+            (["failed", "canceled"], "failed"),
+            (["expired", "expired"], "expired"),
+            (["expired", "canceled"], "canceled"),
+            (["canceled", "canceled"], "canceled"),
+            (["unknown", "unknown"], "unknown"),
+        ]
+        for child_states, expected_parent in cases:
+            with self.subTest(child_states=child_states):
+                fx = self.make_fixture("estate_multi_channel_with_overrides")
+                created = fx["jobs"].create_job(
+                    fx["tenant"],
+                    {"Idempotency-Key": f"agg-{'-'.join(child_states)}-0001"},
+                    self.job_payload(fx["snapshot"]),
+                )
+                job = created["job"]
+                self.assertEqual(job["status"], "pending")
+                children = job["children"]
+                self.assertEqual(len(children), 2)
+                for child, state in zip(children, child_states):
+                    fx["jobs"].update_child(
+                        fx["tenant"], job["job_id"], child["child_job_id"], state
+                    )
+                stored = fx["jobs"].get_job(fx["tenant"], job["job_id"])
+                self.assertEqual(stored["status"], expected_parent)
+                self.assertEqual(
+                    [c["status"] for c in stored["children"]], child_states
+                )
 
 
 if __name__ == "__main__":

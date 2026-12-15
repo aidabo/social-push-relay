@@ -280,6 +280,61 @@ class ContentBundleSchemaTests(unittest.TestCase):
         self.assertNotIn("source_url", media_props)
         self.assertFalse(BUNDLE_SCHEMA["$defs"]["mediaRef"]["additionalProperties"])
 
+    def test_locale_accepts_bcp47_extensions_and_rejects_invalid_tags(self):
+        reg = {}
+        accepted = [
+            "ja",
+            "en",
+            "zh-CN",
+            "zh-Hans-CN",
+            "en-u-ca-gregory",
+            "ja-JP-u-ca-japanese",
+            "de-CH-1996",
+            "es-419",
+            "x-private",
+            "en-x-private",
+            "sr-Latn-RS",
+        ]
+        for locale in accepted:
+            with self.subTest(locale=locale):
+                bundle = minimal_bundle(locale=locale)
+                self.assertEqual(validate_schema(payload_for(bundle), openapi_schema("BundleWriteRequest")), [])
+                validate_bundle_write_request(payload_for(bundle), reg, "tenant_a")
+        rejected = [
+            "日本語",
+            "en_US",
+            "a",
+            "en-",
+            "en--US",
+            "en-u",
+            "en-toolongsubtag",
+            "1en",
+        ]
+        for locale in rejected:
+            with self.subTest(locale=locale):
+                bundle = minimal_bundle(locale=locale)
+                self.assertContractError(
+                    422,
+                    "validation_error",
+                    validate_bundle_write_request,
+                    payload_for(bundle),
+                    reg,
+                    "tenant_a",
+                )
+
+    def test_schema_rejects_non_ascii_object_keys(self):
+        reg = {}
+        bundle = minimal_bundle()
+        bundle["日本語"] = "x"
+        self.assertContractError(
+            422,
+            "validation_error",
+            validate_bundle_write_request,
+            payload_for(bundle),
+            reg,
+            "tenant_a",
+        )
+
     def test_schema_version_rejected_when_missing_or_unsupported(self):
         reg = {}
         missing = {"locale": "ja", "body": "本文"}

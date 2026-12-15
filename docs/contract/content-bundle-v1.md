@@ -29,7 +29,7 @@
 | 項目 | 必須 | 内容 |
 |---|---|---|
 | `schema_version` | ○ | `"1.0"` 固定。未知の版は **422 `unsupported_schema_version`** |
-| `locale` | ○ | BCP 47 の言語タグ（`ja`・`en`・`zh-CN` など）。最大 35 文字 |
+| `locale` | ○ | BCP 47 の言語タグ（language + 任意の script / region / variant / singleton extension / private use）。最大 35 文字。例: 受け付ける `ja`・`en`・`zh-CN`・`zh-Hans-CN`・`en-u-ca-gregory`・`ja-JP-u-ca-japanese`・`de-CH-1996`・`es-419`・`x-private`、拒否する `日本語`・`en_US`・`a`・`en-`・`en-u`（extension singleton に子タグなし）。grandfathered の不規則タグは対象外 |
 | `title` | | 任意の見出し。1〜200 文字、空白だけは不可 |
 | `body` | ○ | 本文。1〜5,000 文字（Unicode コードポイント数）。空白だけは不可 |
 | `links` | | HTTPS のリンク配列（最大 5 件・順序を保つ）。`url` は `https://` 必須・最大 2,048 文字、`label` は任意で最大 100 文字 |
@@ -78,6 +78,8 @@
 ## 3. JSON Schema で表せない規則（サーバーが検証する）
 
 1. 画像・動画の件数（画像 ≤ 10・動画 ≤ 4）と合計 bytes（≤ 120 MiB）→ 413 `bundle_limit_exceeded`。
+   `locale` は BCP 47 の拡張（`en-u-ca-gregory` のような 1 文字の singleton + 2〜8 文字の拡張子タグ）と
+   private use（`x-...`）を含めて検証する。
 2. `media_id` の重複 → 422 `validation_error`。
 3. `media_id` の所有 tenant・存在 → 404 `not_found`、`status != ready` → 422 `media_not_ready`、
    `kind` の不一致 → 422 `validation_error`、許可されない `content_type` → 422 `unsupported_media_type`。

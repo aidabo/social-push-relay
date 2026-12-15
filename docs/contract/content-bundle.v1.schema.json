@@ -13,9 +13,9 @@
     },
     "locale": {
       "type": "string",
-      "pattern": "^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$",
+      "pattern": "^(?:(?:[A-Za-z]{2,3}(?:-[A-Za-z]{3}){0,3}|[A-Za-z]{4,8})(?:-[A-Za-z]{4})?(?:-(?:[A-Za-z]{2}|[0-9]{3}))?(?:-(?:[A-Za-z0-9]{5,8}|[0-9][A-Za-z0-9]{3}))*(?:-[0-9A-WY-Za-wy-z](?:-[A-Za-z0-9]{2,8})+)*(?:-x(?:-[A-Za-z0-9]{1,8})+)?|x(?:-[A-Za-z0-9]{1,8})+)$",
       "maxLength": 35,
-      "description": "BCP 47 language tag (for example ja, en, zh-CN)."
+      "description": "BCP 47 language tag: language, optional script/region/variant, singleton extensions such as -u-ca-gregory, and private-use -x- tags (for example ja, en, zh-CN, en-u-ca-gregory). Grandfathered irregular tags are not accepted."
     },
     "title": {
       "type": "string",

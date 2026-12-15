@@ -247,16 +247,47 @@ class OpenApiContractTests(unittest.TestCase):
         )
 
     def test_job_status_enum_and_partial_success(self):
+        child_enum = OPENAPI["components"]["schemas"]["ChildJobStatus"]["enum"]
+        self.assertEqual(
+            child_enum,
+            ["pending", "running", "succeeded", "failed", "expired", "canceled", "unknown"],
+        )
         status_enum = OPENAPI["components"]["schemas"]["JobStatus"]["enum"]
         self.assertEqual(
             status_enum,
-            ["pending", "running", "succeeded", "failed", "expired", "canceled", "unknown"],
+            [
+                "pending",
+                "running",
+                "succeeded",
+                "partially_succeeded",
+                "failed",
+                "expired",
+                "canceled",
+                "unknown",
+            ],
         )
+        description = OPENAPI["components"]["schemas"]["JobStatus"]["description"]
+        for needle in (
+            "partially_succeeded is parent-only",
+            "all children pending",
+            "any child is pending or running",
+            "any child unknown",
+            "any child succeeded",
+            "any child failed",
+            "any child canceled",
+        ):
+            self.assertIn(needle, description)
+        job = OPENAPI["components"]["schemas"]["Job"]
+        child = OPENAPI["components"]["schemas"]["ChildJob"]
+        self.assertEqual(job["properties"]["status"]["$ref"], "#/components/schemas/JobStatus")
+        self.assertEqual(child["properties"]["status"]["$ref"], "#/components/schemas/ChildJobStatus")
+        self.assertEqual(job["properties"]["children"]["items"]["$ref"], "#/components/schemas/ChildJob")
+        list_jobs = operations_by_id(OPENAPI)["listJobs"][2]
+        status_param = next(p for p in list_jobs["parameters"] if p.get("name") == "status")
+        self.assertEqual(status_param["schema"]["enum"], status_enum)
         get_job = operations_by_id(OPENAPI)["getJob"][2]
         self.assertIn("partial", get_job["description"].lower())
         self.assertIn("does not cancel", get_job["description"].lower())
-        job = OPENAPI["components"]["schemas"]["Job"]
-        self.assertEqual(job["properties"]["children"]["items"]["$ref"], "#/components/schemas/ChildJob")
 
     def test_snapshot_example_has_exact_schema_version_and_hash(self):
         snapshot = OPENAPI["components"]["schemas"]["Snapshot"]

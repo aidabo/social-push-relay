@@ -39,8 +39,12 @@ snapshot_hash = "sha256:" + hex(
 ```
 
 - `canonical_json`: JSON の正規化（RFC 8785 JCS のサブセット）。オブジェクトのキーを
-  コードポイント順（本契約のキーは ASCII）に並べ、空白を入れず、UTF-8 で表現する
-  （`ensure_ascii` しない）。v1 のハッシュ対象に浮動小数は現れない。
+  コードポイント順に並べ、空白を入れず、UTF-8 で表現する（`ensure_ascii` しない）。
+  v1 のハッシュ対象に浮動小数は現れない。**オブジェクトのキーは ASCII に限る**
+  （スキーマの `additionalProperties: false` により非 ASCII のキーは検証で拒否される。
+  実装が直接ハッシュを計算する場合も、非 ASCII のキーがあればハッシュを作らず
+  422 `validation_error` にする。Python のコードポイント順と JS の UTF-16 順が BMP 外で
+  ずれる余地を残さないため）。
 - 文字列は **そのまま** 使う（trim・Unicode 正規化をしない）。改行者が同じ文字列を送れば同じ。
 - 配列の順序は保つ（`bundle.media`・`links`・`channel_overrides.*.media_ids` の順序は意味を持つ）。
   `targets` と解決済み `media` はハッシュ前に上のように整列する（入力順に依存しない）。
@@ -67,7 +71,11 @@ snapshot_hash = "sha256:" + hex(
   自己承認は不可・403 `self_approval_forbidden` は Control API のコード）が承認した。承認は
   `approval_id`・actor・tenant・`snapshot_hash`（media bytes と宛先 account を含む）に束縛される。
   承認の操作・RBAC の詳細は `sns-relay-control-plane` が定める。
-- `rejected`: Control Plane が拒否した。
+- `rejected`: Control Plane が `pending` の snapshot を拒否した。拒否された snapshot では
+  job を作れない（**409 `approval_required`**、`details.approval_status = "rejected"`）。
+  Control Plane は同じ snapshot に対して新しい `approval_id` で fresh approval を
+  出し直すことも、新しい revision を作ることもできる（fresh approval は `pending`・
+  `rejected`・`approved` の snapshot に出せる。`superseded` には出せない）。
 - `superseded`: 同じ bundle の新しい revision が作られ、置き換えられた。新しい job には使えない。
   内容と `snapshot_hash` は変わらないまま、状態だけが `superseded` になる。
 
@@ -108,7 +116,9 @@ snapshot_hash = "sha256:" + hex(
   と新しい `Idempotency-Key` が必要。新しい承認は同じ snapshot に対しても発行でき、その場合
   新しい `approval_id` で子 job を作れる（古い child は結果を保持したまま）。
 - 1 つの channel の失敗・unknown は他の channel の成功を取り消さない（child ごとに状態を持つ）。
-  `unknown` は自動再投稿しない（[idempotency.md](idempotency.md)・`sns-relay-runner`）。
+  parent job の `status` の集約規則（`partially_succeeded` を含む）は
+  [job-status.md](job-status.md) が定める。`unknown` は自動再投稿しない
+  （[idempotency.md](idempotency.md)・`sns-relay-runner`）。
 
 ## 4. 試験
 
@@ -117,8 +127,9 @@ snapshot_hash = "sha256:" + hex(
   - 束縛項目（body・locale・override・link・media の順序・media の digest/bytes・宛先 account・
     target 集合）を変えると hash が変わること
   - 承認済み snapshot の hash 不変・PATCH が 409 `snapshot_immutable`・未承認の push が
-    409 `approval_required`・revision で旧 snapshot が `superseded`（hash 不変）になり
-    新 snapshot が `pending` で再承認が必要なこと・`snapshot_superseded`・
-    media bytes 変更／宛先変更で再承認になること・自己承認 403
+    409 `approval_required`・rejected の snapshot は push 不可で fresh approval を出し直せること・
+    revision で旧 snapshot が `superseded`（hash 不変）になり新 snapshot が `pending` で
+    再承認が必要なこと・`snapshot_superseded`・media bytes 変更／宛先変更で再承認になること・
+    自己承認 403・非 ASCII キーの拒否
 - `tests/contract/test_openapi_contract.py`: Snapshot / revision / PATCH の応答と説明、
   `snapshot_schema_version` の固定、`approval_already_used` 等のエラーコード。

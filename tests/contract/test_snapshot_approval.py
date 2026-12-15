@@ -293,6 +293,58 @@ class SnapshotApprovalTests(unittest.TestCase):
             {"snapshot_id": snap2["snapshot_id"], "snapshot_hash": snap2["snapshot_hash"]},
         )
 
+    def test_rejected_snapshot_cannot_be_pushed_and_may_receive_fresh_approval(self):
+        store = BundleStore()
+        jobs = JobService(store)
+        payload = self.payload_for()
+        snap = store.create_bundle("tenant_a", payload, build_media_registry(payload))
+        snap_id = snap["snapshot_id"]
+        store.reject_snapshot("tenant_a", snap_id)
+        self.assertEqual(store.get_snapshot("tenant_a", snap_id)["approval_status"], "rejected")
+        error = self.assertContractError(
+            409,
+            "approval_required",
+            jobs.create_job,
+            "tenant_a",
+            {"Idempotency-Key": "rejected-key-0001"},
+            {"snapshot_id": snap_id, "snapshot_hash": snap["snapshot_hash"]},
+        )
+        self.assertEqual(error.details.get("approval_status"), "rejected")
+
+        approval_id = store.issue_approval("tenant_a", snap_id)
+        approved = store.get_snapshot("tenant_a", snap_id)
+        self.assertEqual(approved["approval_status"], "approved")
+        self.assertEqual(approved["approval_id"], approval_id)
+        self.assertEqual(approved["snapshot_hash"], snap["snapshot_hash"])
+        result = jobs.create_job(
+            "tenant_a",
+            {"Idempotency-Key": "rejected-key-0001"},
+            {"snapshot_id": snap_id, "snapshot_hash": snap["snapshot_hash"]},
+        )
+        self.assertFalse(result["replayed"])
+        self.assertEqual(result["job"]["approval_id"], approval_id)
+
+        # Rejecting a superseded snapshot is not allowed.
+        changed = self.payload_for()
+        changed["bundle"]["body"] = "改訂します。"
+        registry = build_media_registry(payload)
+        snap2 = store.create_revision("tenant_a", snap["bundle_id"], changed, registry)
+        self.assertContractError(409, "snapshot_superseded", store.issue_approval, "tenant_a", snap_id)
+        self.assertEqual(store.get_snapshot("tenant_a", snap2["snapshot_id"])["approval_status"], "pending")
+
+    def test_snapshot_hash_rejects_non_ascii_object_keys(self):
+        vector = copy.deepcopy(self.vectors[0])
+        bundle = copy.deepcopy(vector["bundle"])
+        bundle["日本語"] = "x"
+        self.assertContractError(
+            422,
+            "validation_error",
+            compute_snapshot_hash,
+            bundle,
+            vector["resolved_media"],
+            vector["targets"],
+        )
+
     def test_self_approval_rejected(self):
         store = BundleStore()
         payload = self.payload_for()

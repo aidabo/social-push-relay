@@ -33,7 +33,8 @@
 
 - 応答は 202 `Job`。新規作成のとき `Idempotency-Replayed: false`、既存 job の再送のとき
   `Idempotency-Replayed: true`。本文は既存 job の **現在** の状態・結果（child の状態、
-  外部 ID/URL、error、attempts を含む）。
+  外部 ID/URL、error、attempts を含む）。parent の `status` の集約（`partially_succeeded`・
+  `unknown` を含む）は [job-status.md](job-status.md)。
 - **一度受理した job の key は、その後の承認状態に左右されず既存 job を返す**。たとえば job を
   作った後に bundle を改訂して snapshot が `superseded` になっても、同じ key・同じ payload の
   再送は既存 job を返す（新規 job は作らない）。新しい revision を使うには新しい key が要る。

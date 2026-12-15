@@ -500,9 +500,10 @@ paths:
         - name: status
           in: query
           required: false
+          description: Filter by parent job status (includes parent-only partially_succeeded).
           schema:
             type: string
-            enum: [pending, running, succeeded, failed, expired, canceled, unknown]
+            enum: [pending, running, succeeded, partially_succeeded, failed, expired, canceled, unknown]
         - name: snapshot_id
           in: query
           required: false
@@ -839,7 +840,9 @@ components:
       enum: [pending, approved, rejected, superseded]
       description: |
         pending = awaiting Control Plane approval; approved = bound to approval_id,
-        snapshot_hash, resolved media digests and targets; rejected = refused; superseded =
+        snapshot_hash, resolved media digests and targets; rejected = refused and unusable
+        for jobs (409 approval_required; Control Plane may issue a fresh approval with a
+        new approval_id for the same snapshot, or require a new revision); superseded =
         replaced by a newer bundle revision and unusable for new jobs (hash unchanged).
     Snapshot:
       type: object
@@ -929,13 +932,34 @@ components:
         References the exact approved immutable snapshot. Do not send tenant_id, actor_id,
         targets, or media in this request; tenant comes from the credential and targets are
         bound in the snapshot/approval. Identity fields -> 422 identity_field_forbidden.
-    JobStatus:
+    ChildJobStatus:
       type: string
       enum: [pending, running, succeeded, failed, expired, canceled, unknown]
       description: |
-        pending/running/succeeded/failed/expired/canceled/unknown. unknown means external
-        provider state is not known; it MUST NOT be automatically re-posted. One channel's
-        failure/unknown does not cancel or erase another channel's success.
+        Per-channel child job status (7 states; partially_succeeded is parent-only).
+        unknown means external provider state is not known; it MUST NOT be automatically
+        re-posted. One channel's failure/unknown does not cancel or erase another
+        channel's success.
+    JobStatus:
+      type: string
+      enum: [pending, running, succeeded, partially_succeeded, failed, expired, canceled, unknown]
+      description: |
+        Parent job status. Children use ChildJobStatus (7 states). Deterministic parent
+        aggregation from children:
+        - all children pending -> pending
+        - otherwise if any child is pending or running -> running
+        - all children terminal (no pending/running):
+          - all children in the same state -> that state
+          - otherwise if any child unknown -> unknown (reconciliation required)
+          - otherwise if any child succeeded -> partially_succeeded
+          - otherwise if any child failed -> failed
+          - otherwise if any child canceled -> canceled
+          - otherwise -> expired
+        partially_succeeded is parent-only and records partial success (for example one
+        channel succeeded while another failed/expired/canceled). unknown means provider
+        state is not known; it MUST NOT be automatically re-posted. A channel's
+        failure/unknown never cancels or erases another channel's success; child results
+        remain visible.
     ChildError:
       type: object
       additionalProperties: false
@@ -967,7 +991,7 @@ components:
           type: string
           pattern: '^acc_[A-Za-z0-9_-]{8,64}$'
         status:
-          $ref: '#/components/schemas/JobStatus'
+          $ref: '#/components/schemas/ChildJobStatus'
         external_id:
           type: string
           minLength: 1
@@ -1010,6 +1034,7 @@ components:
           pattern: '^apr_[A-Za-z0-9_-]{8,64}$'
         status:
           $ref: '#/components/schemas/JobStatus'
+          # parent aggregation is defined on JobStatus
         children:
           type: array
           minItems: 1
