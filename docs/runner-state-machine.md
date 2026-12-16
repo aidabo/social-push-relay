@@ -60,7 +60,7 @@ Runner は、承認済み parent job の channel 別 child job を **Queue の w
 
 - 同じ wake-up が複数回届いても、claim に負けた worker は何もしない。状態変化は 1 回だけ。
 - outbox の順序は保証しない。child は独立に実行でき、parent の状態は child の状態から決まる。
-- Queue の停止・遅延は job の状態を変えない（child は `pending` のまま。deadline 超過は §4.3）。
+- Queue の停止・遅延は job の状態を変えない（child は `pending` のまま。deadline 超過は §4.1）。
 
 ## 3. child job の状態遷移
 
@@ -73,7 +73,7 @@ Runner は、承認済み parent job の channel 別 child job を **Queue の w
 |---|---|---|---|
 | `pending` | `running` | worker が claim し、実行の順番が来た（retry も `running` のまま §3.2） | `attempts` を実行開始時に +1、`attempt_id`、dispatch 印 |
 | `pending` | `canceled` | 実行前（provider へ未送信）にキャンセルされた | 操作者・理由・時刻 |
-| `pending` | `expired` | 実行前に job の期限（§4.3）を過ぎた | `expired_at` |
+| `pending` | `expired` | 実行前に job の期限（§4.1）を過ぎた | `expired_at` |
 | `running` | `succeeded` | provider が受理し、外部 ID/URL を記録できた | `external_id`・`external_url`・`attempts` |
 | `running` | `failed` | provider の恒久的な拒否、または retry 上限超過 | `error`（安全な code・message）、`attempts`、DLQ |
 | `running` | `unknown` | 送信後に結果が確定できない（timeout・切断・曖昧な応答・クラッシュ） | `unknown_reason`、`attempts` |
@@ -279,7 +279,11 @@ circuit breaker・DLQ・unknown/reconciliation・crash recovery）を決定論�
 | RN-RESULT-01 | `tests/runner/test_runner_result.py` | 3 channel の 1 つ失敗で、channel ごとの結果・外部 ID/URL・error・attempts が見え、他の channel の成功が残る |
 | RN-UNKNOWN / crash | `tests/runner/test_runner_unknown.py` | timeout・切断・曖昧 5xx・dispatch 後クラッシュで `unknown`、自動再投稿なし。照会・手動解決は同一 tenant の許可 role だけ。resolve 後も自動再投稿しない |
 
-実行: `python3 -m unittest discover -s tests -v`
+実行: `python3 -m unittest discover -s tests -t . -v`
+
+参照モデルが確かめるのは状態遷移・retry/backoff・rate limit・breaker・DLQ・unknown の
+判定規則までで、実 DB のトランザクション、lease の同時 claim、Queue の配送、tenant 境界の
+実運用は確かめない（実装 task と E2E の試験で確かめる）。
 
 ## 10. この task で決めないこと
 

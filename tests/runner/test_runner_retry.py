@@ -215,6 +215,134 @@ class RunnerRetryTests(unittest.TestCase):
         runner.process_due("t1", job2.job_id, now=0)
         self.assertEqual(child2.status, "succeeded")
 
+    def test_deadline_expires_pending_job_without_dispatch(self):
+        adapter = FakeAdapter([("ok", "never", "https://never.test")])
+        runner = Runner(
+            RunnerConfig(response_timeout_seconds=30, deadline_seconds=100, rate_capacity=100),
+            adapter,
+        )
+        job = runner.create_job("t1", "apr_deadline_pending", [("instagram", "acc_1")], now=0)
+        child = runner.child_list(job.job_id)[0]
+        # now + response_timeout (71 + 30 = 101) > deadline (100): do not send.
+        runner.process_due("t1", job.job_id, now=71)
+        self.assertEqual(child.status, "expired")
+        self.assertEqual(child.attempts, 0)
+        self.assertEqual(len(adapter.calls), 0)
+        self.assertEqual(runner.parent_status(job.job_id), "expired")
+
+    def test_deadline_refreshes_parent_status(self):
+        adapter = FakeAdapter([])
+        runner = Runner(
+            RunnerConfig(response_timeout_seconds=30, deadline_seconds=100, rate_capacity=100),
+            adapter,
+        )
+        job = runner.create_job(
+            "t1", "apr_deadline_parent", [("instagram", "acc_ig"), ("red", "acc_red")], now=0
+        )
+        runner.process_due("t1", job.job_id, now=71)
+        self.assertEqual(runner.parent_status(job.job_id), "expired")
+        self.assertEqual(runner.jobs[job.job_id].status, "expired")
+        self.assertEqual({child.status for child in runner.child_list(job.job_id)}, {"expired"})
+
+    def test_deadline_exact_boundary_still_dispatches(self):
+        adapter = FakeAdapter([("ok", "ext", "https://example.test/ext")])
+        runner = Runner(
+            RunnerConfig(response_timeout_seconds=30, deadline_seconds=100, rate_capacity=100),
+            adapter,
+        )
+        job = runner.create_job("t1", "apr_deadline_boundary", [("instagram", "acc_1")], now=0)
+        child = runner.child_list(job.job_id)[0]
+        runner.process_due("t1", job.job_id, now=70)  # 70 + 30 == 100: allowed
+        self.assertEqual(child.status, "succeeded")
+        self.assertEqual(len(adapter.calls), 1)
+
+    def test_retry_wait_expires_at_deadline(self):
+        adapter = FakeAdapter([("retryable", "e1"), ("ok", "never", "https://never.test")])
+        runner = Runner(
+            RunnerConfig(
+                max_attempts=3,
+                base_backoff_seconds=10,
+                response_timeout_seconds=30,
+                deadline_seconds=100,
+                rate_capacity=100,
+            ),
+            adapter,
+        )
+        job = runner.create_job("t1", "apr_deadline_retry", [("instagram", "acc_1")], now=0)
+        child = runner.child_list(job.job_id)[0]
+        runner.process_due("t1", job.job_id, now=0)
+        self.assertEqual(child.status, "running")
+        self.assertEqual(child.next_attempt_at, 10.0)
+        runner.process_due("t1", job.job_id, now=81)  # 81 + 30 > 100
+        self.assertEqual(child.status, "expired")
+        self.assertEqual(child.attempts, 1)
+        self.assertEqual(len(adapter.calls), 1)
+        self.assertEqual(runner.parent_status(job.job_id), "expired")
+
+    def test_rate_limit_deferral_expires_at_deadline(self):
+        adapter = FakeAdapter([("ok", "never", "https://never.test")])
+        runner = Runner(
+            RunnerConfig(
+                response_timeout_seconds=30,
+                deadline_seconds=100,
+                rate_capacity=0,
+                rate_refill_per_second=0.005,
+            ),
+            adapter,
+        )
+        job = runner.create_job("t1", "apr_deadline_rate", [("instagram", "acc_1")], now=0)
+        child = runner.child_list(job.job_id)[0]
+        runner.process_due("t1", job.job_id, now=0)
+        self.assertEqual(child.attempts, 0)
+        self.assertGreater(child.next_attempt_at, 100.0)
+        runner.process_due("t1", job.job_id, now=71)
+        self.assertEqual(child.status, "expired")
+        self.assertEqual(child.attempts, 0)
+        self.assertEqual(len(adapter.calls), 0)
+
+    def test_breaker_open_deferral_expires_at_deadline(self):
+        adapter = FakeAdapter([("retryable", "e1"), ("ok", "never", "https://never.test")])
+        runner = Runner(
+            RunnerConfig(
+                max_attempts=5,
+                base_backoff_seconds=2,
+                response_timeout_seconds=30,
+                deadline_seconds=100,
+                rate_capacity=100,
+                breaker_failure_threshold=1,
+                breaker_open_seconds=200,
+            ),
+            adapter,
+        )
+        job1 = runner.create_job("t1", "apr_deadline_br_1", [("instagram", "acc_br")], now=0)
+        runner.process_due("t1", job1.job_id, now=0)  # opens breaker until 200
+        job2 = runner.create_job("t1", "apr_deadline_br_2", [("instagram", "acc_br")], now=0)
+        child2 = runner.child_list(job2.job_id)[0]
+        runner.process_due("t1", job2.job_id, now=1)
+        self.assertEqual(child2.attempts, 0)
+        self.assertGreater(child2.next_attempt_at, 100.0)
+        runner.process_due("t1", job2.job_id, now=71)
+        self.assertEqual(child2.status, "expired")
+        self.assertEqual(child2.attempts, 0)
+        self.assertEqual(len(adapter.calls), 1)
+
+    def test_retry_after_is_capped_by_max_retry_after(self):
+        adapter = FakeAdapter([("rate_limited", 9999), ("ok", "ext", "https://example.test/ext")])
+        runner = Runner(
+            RunnerConfig(
+                max_attempts=3,
+                base_backoff_seconds=2,
+                max_retry_after_seconds=120,
+                rate_capacity=100,
+            ),
+            adapter,
+        )
+        job = runner.create_job("t1", "apr_retry_after_cap", [("instagram", "acc_1")], now=0)
+        child = runner.child_list(job.job_id)[0]
+        runner.process_due("t1", job.job_id, now=0)
+        self.assertEqual(child.attempts, 1)
+        self.assertEqual(child.next_attempt_at, 120.0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -483,7 +483,7 @@ class Runner:
             ):
                 self._set_status(child, "expired", now)
                 child.next_attempt_at = 0.0
-                self._refresh_parent(job.parent_job_id)
+                self._refresh_parent(child.parent_job_id)
                 continue
             if child.status == "running" and child.next_attempt_at > now:
                 continue
@@ -647,6 +647,8 @@ class Runner:
             raise AuthorizationError("only Owner/Administrator/Super Editor may resolve unknown")
         if child.status != "unknown":
             raise InvalidTransition(f"child is not unknown: {child.status}")
+        if not reason:
+            raise ResolutionError("manual resolution requires a reason")
         if resolution == "succeeded":
             if not external_id or not external_url:
                 raise ResolutionError("succeeded resolution requires external_id and external_url")
@@ -655,8 +657,6 @@ class Runner:
             child.error = None
             self._set_status(child, "succeeded", now)
         elif resolution == "failed":
-            if not reason:
-                raise ResolutionError("failed resolution requires a reason")
             child.error = {"code": "unknown_resolved_failed", "message": reason}
             self._set_status(child, "failed", now)
         else:

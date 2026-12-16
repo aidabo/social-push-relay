@@ -63,11 +63,22 @@ class RunnerUnknownTests(unittest.TestCase):
         self.assertEqual(child.status, "unknown")
 
         with self.assertRaises(AuthorizationError):
-            runner.resolve_unknown("tenant_a", child.child_job_id, "staff", "succeeded", 10, "ext", "https://x.test")
+            runner.resolve_unknown(
+                "tenant_a", child.child_job_id, "staff", "succeeded", 10,
+                external_id="ext", external_url="https://x.test", reason="staff attempted",
+            )
         with self.assertRaises(TenantMismatch):
             runner.resolve_unknown("tenant_b", child.child_job_id, "owner", "failed", 10, reason="not posted")
         with self.assertRaises(ResolutionError):
-            runner.resolve_unknown("tenant_a", child.child_job_id, "owner", "succeeded", 10)
+            # Manual resolution always requires a reason, including succeeded.
+            runner.resolve_unknown(
+                "tenant_a", child.child_job_id, "owner", "succeeded", 10,
+                external_id="ext", external_url="https://x.test",
+            )
+        with self.assertRaises(ResolutionError):
+            runner.resolve_unknown(
+                "tenant_a", child.child_job_id, "owner", "succeeded", 10, reason="provider lookup confirmed post",
+            )
         with self.assertRaises(ResolutionError):
             runner.resolve_unknown("tenant_a", child.child_job_id, "owner", "failed", 10)
         self.assertEqual(child.status, "unknown")
@@ -80,6 +91,7 @@ class RunnerUnknownTests(unittest.TestCase):
             20,
             external_id="ext_found",
             external_url="https://instagram.example.test/p/found",
+            reason="provider lookup confirmed the post",
         )
         self.assertEqual(child.status, "succeeded")
         self.assertEqual(child.external_id, "ext_found")
