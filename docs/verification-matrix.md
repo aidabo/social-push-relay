@@ -15,10 +15,10 @@ plan: `plan-interview-3f0d5ed3-1e58-459d-b0e8-fa751e3a5608`。2026-12-13 ユー�
 | AC-03 | CT-AUTH-01〜03 | I | tenant A・B の client credential、期限切れ token | 認証なし 401、別 tenant の資源は 404/403、API〜audit の各境界で tenant_id 不一致を拒否 | sns-relay-contract | G1 | docs/contract/openapi.v1.yaml; docs/contract/auth.md; docs/contract/errors.v1.json; tests/contract/fixtures/auth_cases.json; tests/contract/test_auth_rejections.py; tests/contract/test_openapi_contract.py |
 | AC-04 | CP-RBAC-01〜04 | I | Owner・Administrator・Super Editor・staff・別 tenant の利用者 | account・secret 参照の管理と最終承認は 3 role の同一 tenant だけ。自己承認・越境は拒否 | sns-relay-control-plane | G1 | |
 | AC-05 | CP-STAFF-01〜02 | I | staff の session | 原稿作成・承認待ち・履歴は可、secret・credential は応答に出ない（403 か伏せ字） | sns-relay-control-plane | G1 | |
-| AC-06 | RN-STATE-01〜07 | U | parent 1・child 3、遷移表 | 7 状態の許された遷移だけ通る。部分成功が parent に記録される | sns-relay-runner | G1 | |
-| AC-07 | RN-IDEM-01〜03 | I | 同じ tenant・snapshot・channel・key の二重投入、timeout | 一意制約で 2 本目は既存 job を返す。timeout 後の不明は unknown へ、自動再投稿しない | sns-relay-runner | G1 | |
-| AC-08 | RN-RETRY-01〜05 | F | fake adapter（失敗・429・遅延） | backoff・上限・DLQ・circuit breaker が働き、再試行で二重投稿しない | sns-relay-runner | G1 | |
-| AC-09 | RN-RESULT-01 | E | 3 channel のうち 1 つ失敗 | channel ごとの結果・外部 ID・URL・error・回数が見え、失敗が他の成功を消さない | sns-relay-runner | G1 | |
+| AC-06 | RN-STATE-01〜07 | U | parent 1・child 3、遷移表 | 7 状態の許された遷移だけ通る。部分成功が parent に記録される | sns-relay-runner | G1 | docs/runner-state-machine.md; tests/runner/runner_model.py; tests/runner/test_runner_state.py |
+| AC-07 | RN-IDEM-01〜03 | I | 同じ tenant・snapshot・channel・key の二重投入、timeout | 一意制約で 2 本目は既存 job を返す。timeout 後の不明は unknown へ、自動再投稿しない | sns-relay-runner | G1 | docs/runner-state-machine.md; docs/contract/job-status.md; tests/runner/runner_model.py; tests/runner/test_runner_idempotency.py; tests/runner/test_runner_unknown.py |
+| AC-08 | RN-RETRY-01〜05 | F | fake adapter（失敗・429・遅延） | backoff・上限・DLQ・circuit breaker が働き、再試行で二重投稿しない | sns-relay-runner | G1 | docs/runner-state-machine.md; tests/runner/runner_model.py; tests/runner/test_runner_retry.py |
+| AC-09 | RN-RESULT-01 | E | 3 channel のうち 1 つ失敗 | channel ごとの結果・外部 ID・URL・error・回数が見え、失敗が他の成功を消さない | sns-relay-runner | G1 | docs/runner-state-machine.md; tests/runner/runner_model.py; tests/runner/test_runner_result.py |
 | AC-10 | CP-AUDIT-01〜03 | I | 承認〜結果の一連 | 必須の欄がそろう、改ざん検知、`docs/security-decision.md`でPhase 0に決めた保持期間と参照権限 | sns-relay-control-plane | G1 | |
 | AC-11 | CP-SECRET-01〜04 | I | Docker secrets の参照、rotation・失効 | 値が API・画面・ログ・audit・bundle・image・Git に出ない（grep 試験）。rotation 後に古い値で失敗 | sns-relay-control-plane | G1 | |
 | AC-12 | CO-COMPOSE-01〜06 | E | 単一ノードの compose | API だけ公開、DB・Queue・Runner は外から届かない。healthcheck・migration・backup/restore・upgrade/rollback・limit | sns-relay-compose | G1 | |
