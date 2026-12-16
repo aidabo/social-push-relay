@@ -1,0 +1,137 @@
+{
+  "cases": [
+    {
+      "id": "CT-AUTH-01a",
+      "scenario": "no_authorization_header",
+      "operationId": "getJob",
+      "expected_status": 401,
+      "expected_code": "unauthenticated"
+    },
+    {
+      "id": "CT-AUTH-01b",
+      "scenario": "malformed_authorization_header",
+      "operationId": "createBundle",
+      "expected_status": 401,
+      "expected_code": "unauthenticated"
+    },
+    {
+      "id": "CT-AUTH-01c",
+      "scenario": "expired_access_token",
+      "operationId": "createJob",
+      "expected_status": 401,
+      "expected_code": "unauthenticated"
+    },
+    {
+      "id": "CT-AUTH-01d",
+      "scenario": "wrong_client_secret",
+      "operationId": "exchangeToken",
+      "expected_status": 401,
+      "expected_code": "invalid_client"
+    },
+    {
+      "id": "CT-AUTH-02a",
+      "scenario": "cross_tenant_media_metadata",
+      "operationId": "getMedia",
+      "expected_status": 404,
+      "expected_code": "not_found"
+    },
+    {
+      "id": "CT-AUTH-02b",
+      "scenario": "cross_tenant_media_content",
+      "operationId": "getMediaContent",
+      "expected_status": 404,
+      "expected_code": "not_found"
+    },
+    {
+      "id": "CT-AUTH-02c",
+      "scenario": "cross_tenant_bundle",
+      "operationId": "getBundle",
+      "expected_status": 404,
+      "expected_code": "not_found"
+    },
+    {
+      "id": "CT-AUTH-02d",
+      "scenario": "cross_tenant_bundle_revision",
+      "operationId": "createBundleRevision",
+      "expected_status": 404,
+      "expected_code": "not_found"
+    },
+    {
+      "id": "CT-AUTH-02e",
+      "scenario": "cross_tenant_snapshot",
+      "operationId": "getSnapshot",
+      "expected_status": 404,
+      "expected_code": "not_found"
+    },
+    {
+      "id": "CT-AUTH-02f",
+      "scenario": "cross_tenant_job",
+      "operationId": "getJob",
+      "expected_status": 404,
+      "expected_code": "not_found"
+    },
+    {
+      "id": "CT-AUTH-02g",
+      "scenario": "bundle_references_other_tenant_media",
+      "operationId": "createBundle",
+      "expected_status": 404,
+      "expected_code": "not_found"
+    },
+    {
+      "id": "CT-AUTH-03a",
+      "scenario": "spoofed_tenant_id_in_bundle_request",
+      "operationId": "createBundle",
+      "expected_status": 422,
+      "expected_code": "identity_field_forbidden"
+    },
+    {
+      "id": "CT-AUTH-03b",
+      "scenario": "spoofed_actor_id_in_job_request",
+      "operationId": "createJob",
+      "expected_status": 422,
+      "expected_code": "identity_field_forbidden"
+    },
+    {
+      "id": "CT-NEG-01",
+      "scenario": "push_pending_unapproved_snapshot",
+      "operationId": "createJob",
+      "expected_status": 409,
+      "expected_code": "approval_required"
+    },
+    {
+      "id": "CT-NEG-02",
+      "scenario": "push_superseded_snapshot_after_revision",
+      "operationId": "createJob",
+      "expected_status": 409,
+      "expected_code": "snapshot_superseded"
+    },
+    {
+      "id": "CT-NEG-03",
+      "scenario": "push_snapshot_hash_mismatch",
+      "operationId": "createJob",
+      "expected_status": 409,
+      "expected_code": "snapshot_hash_mismatch"
+    },
+    {
+      "id": "CT-NEG-04",
+      "scenario": "upload_token_for_other_upload",
+      "operationId": "uploadMediaContent",
+      "expected_status": 404,
+      "expected_code": "not_found"
+    },
+    {
+      "id": "CT-NEG-05",
+      "scenario": "expired_upload_token",
+      "operationId": "uploadMediaContent",
+      "expected_status": 401,
+      "expected_code": "unauthenticated"
+    },
+    {
+      "id": "CT-NEG-06",
+      "scenario": "upload_session_already_completed",
+      "operationId": "uploadMediaContent",
+      "expected_status": 409,
+      "expected_code": "upload_already_completed"
+    }
+  ]
+}

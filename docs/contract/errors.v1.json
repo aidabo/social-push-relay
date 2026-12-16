@@ -1,0 +1,183 @@
+{
+  "schema_version": "1.0",
+  "envelope": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["error"],
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message", "request_id"],
+      "properties": {
+        "code": "stable machine-readable error code (lower snake_case)",
+        "message": "human-readable message; MUST NOT contain secrets, credentials, provider tokens, raw provider bodies, or other-tenant data",
+        "request_id": "req_* correlation id, also returned in X-Request-Id",
+        "details": "optional object with safe context such as field, limit, max, actual, state; MUST NOT contain secrets or other-tenant data"
+      }
+    }
+  },
+  "codes": {
+    "invalid_request": {
+      "http_status": 400,
+      "retryable": false,
+      "scope": "push_api",
+      "description": "Malformed JSON or request syntax (for example an unparsable body)."
+    },
+    "invalid_client": {
+      "http_status": 401,
+      "retryable": false,
+      "scope": "push_api",
+      "description": "Unknown, disabled, or wrong client_id/client_secret at POST /v1/auth/token."
+    },
+    "unauthenticated": {
+      "http_status": 401,
+      "retryable": false,
+      "scope": "push_api",
+      "description": "Missing, malformed, expired, revoked, or wrong-audience bearer token (client credential or upload token)."
+    },
+    "self_approval_forbidden": {
+      "http_status": 403,
+      "retryable": false,
+      "scope": "control_api",
+      "description": "Reserved for Control API (sns-relay-control-plane): the approver is the author of the change."
+    },
+    "forbidden_role": {
+      "http_status": 403,
+      "retryable": false,
+      "scope": "control_api",
+      "description": "Reserved for Control API (sns-relay-control-plane): verified staff identity lacks the required role for a same-tenant action."
+    },
+    "not_found": {
+      "http_status": 404,
+      "retryable": false,
+      "scope": "push_api",
+      "description": "Resource does not exist or belongs to another tenant. Responses MUST be indistinguishable so resource existence is not disclosed across tenants."
+    },
+    "upload_already_completed": {
+      "http_status": 409,
+      "retryable": false,
+      "scope": "push_api",
+      "description": "Upload session is single-use and its content was already completed."
+    },
+    "idempotency_key_conflict": {
+      "http_status": 409,
+      "retryable": false,
+      "scope": "push_api",
+      "description": "The tenant already used this Idempotency-Key with a different payload (different snapshot_hash, which binds content, media bytes, and targets). No new job is created; use a new key and fresh approval."
+    },
+    "snapshot_hash_mismatch": {
+      "http_status": 409,
+      "retryable": false,
+      "scope": "push_api",
+      "description": "The presented snapshot_hash does not match the stored snapshot for snapshot_id."
+    },
+    "snapshot_immutable": {
+      "http_status": 409,
+      "retryable": false,
+      "scope": "push_api",
+      "description": "Snapshots are immutable. In-place modification is rejected; create a new revision (POST /v1/bundles/{bundle_id}/revisions), which starts unapproved and requires fresh approval."
+    },
+    "snapshot_superseded": {
+      "http_status": 409,
+      "retryable": false,
+      "scope": "push_api",
+      "description": "The snapshot was superseded by a newer revision of the bundle and can no longer be used to create new jobs."
+    },
+    "approval_required": {
+      "http_status": 409,
+      "retryable": false,
+      "scope": "push_api",
+      "description": "The snapshot is not currently approved (pending, rejected, or never approved) for the bound targets."
+    },
+    "approval_already_used": {
+      "http_status": 409,
+      "retryable": false,
+      "scope": "push_api",
+      "description": "A child job already exists for (tenant_id, approval_id, channel). Use a fresh approval (new approval_id) for any re-send."
+    },
+    "upload_expired": {
+      "http_status": 410,
+      "retryable": false,
+      "scope": "push_api",
+      "description": "The media upload session expired before content was completed. Create a new upload session."
+    },
+    "request_too_large": {
+      "http_status": 413,
+      "retryable": false,
+      "scope": "push_api",
+      "description": "The HTTP request body exceeds the documented request size limit."
+    },
+    "bundle_limit_exceeded": {
+      "http_status": 413,
+      "retryable": false,
+      "scope": "push_api",
+      "description": "A ContentBundle size, count, or total media byte limit was exceeded. details identifies the limit, max, and actual value."
+    },
+    "media_too_large": {
+      "http_status": 413,
+      "retryable": false,
+      "scope": "push_api",
+      "description": "Declared or uploaded media bytes exceed the per-kind media limit."
+    },
+    "validation_error": {
+      "http_status": 422,
+      "retryable": false,
+      "scope": "push_api",
+      "description": "Request body or parameter failed schema or semantic validation (or required Idempotency-Key is missing/invalid)."
+    },
+    "unsupported_schema_version": {
+      "http_status": 422,
+      "retryable": false,
+      "scope": "push_api",
+      "description": "ContentBundle schema_version is not supported by this server (only 1.0 is accepted by the v1 contract)."
+    },
+    "unsupported_media_type": {
+      "http_status": 422,
+      "retryable": false,
+      "scope": "push_api",
+      "description": "Media content_type is not allowed for the declared kind, or does not match the upload session."
+    },
+    "media_size_mismatch": {
+      "http_status": 422,
+      "retryable": false,
+      "scope": "push_api",
+      "description": "Uploaded byte count does not match the declared byte_size."
+    },
+    "media_digest_mismatch": {
+      "http_status": 422,
+      "retryable": false,
+      "scope": "push_api",
+      "description": "Uploaded bytes do not hash to the declared sha256 digest."
+    },
+    "media_not_ready": {
+      "http_status": 422,
+      "retryable": false,
+      "scope": "push_api",
+      "description": "The bundle references a same-tenant media object that is not ready (pending_upload, expired, or failed)."
+    },
+    "identity_field_forbidden": {
+      "http_status": 422,
+      "retryable": false,
+      "scope": "push_api",
+      "description": "Request body supplied tenant_id or actor_id. Tenant and actor are derived only from the verified credential."
+    },
+    "rate_limited": {
+      "http_status": 429,
+      "retryable": true,
+      "scope": "push_api",
+      "description": "Rate limit exceeded. Honor Retry-After before retrying with the same Idempotency-Key."
+    },
+    "internal_error": {
+      "http_status": 500,
+      "retryable": true,
+      "scope": "server",
+      "description": "Unexpected server error; use request_id to correlate. Never includes secrets or other-tenant data."
+    },
+    "service_unavailable": {
+      "http_status": 503,
+      "retryable": true,
+      "scope": "server",
+      "description": "Dependency unavailable; retry with the same Idempotency-Key."
+    }
+  }
+}

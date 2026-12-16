@@ -1,0 +1,122 @@
+{
+  "bundles": [
+    {
+      "name": "ja_instagram_minimal",
+      "bundle": {
+        "schema_version": "1.0",
+        "locale": "ja",
+        "body": "自治会からのお知らせです。",
+        "media": [
+          {
+            "media_id": "med_image_0001",
+            "kind": "image",
+            "alt_text": "会場の写真"
+          }
+        ],
+        "links": [
+          {
+            "url": "https://example.org/notice",
+            "label": "詳細"
+          }
+        ]
+      },
+      "targets": [
+        {
+          "channel": "instagram",
+          "account_id": "acc_tenant_a_0001"
+        }
+      ]
+    },
+    {
+      "name": "estate_multi_channel_with_overrides",
+      "bundle": {
+        "schema_version": "1.0",
+        "locale": "zh-CN",
+        "title": "秋季社区活动",
+        "body": "本周六在社区广场举办秋季活动，欢迎参加。",
+        "links": [
+          {
+            "url": "https://example.org/estate/autumn",
+            "label": "活动详情"
+          },
+          {
+            "url": "https://example.org/estate/map"
+          }
+        ],
+        "media": [
+          {
+            "media_id": "med_image_0001",
+            "kind": "image",
+            "alt_text": "活动海报"
+          },
+          {
+            "media_id": "med_image_0002",
+            "kind": "image",
+            "caption": "去年の様子"
+          },
+          {
+            "media_id": "med_video_0001",
+            "kind": "video",
+            "caption": "会場の案内"
+          }
+        ],
+        "channel_overrides": {
+          "instagram": {
+            "body": "Instagram向けの短い案内です。",
+            "media_ids": ["med_image_0001"]
+          },
+          "facebook_page": {
+            "title": "秋季活动通知",
+            "media_ids": ["med_image_0001", "med_image_0002", "med_video_0001"]
+          },
+          "red": {
+            "body": "小红书向けの案内です。",
+            "media_ids": ["med_image_0002"]
+          }
+        }
+      },
+      "targets": [
+        {
+          "channel": "facebook_page",
+          "account_id": "acc_estate_fb_0001"
+        },
+        {
+          "channel": "red",
+          "account_id": "acc_estate_red_001"
+        }
+      ]
+    },
+    {
+      "name": "en_video_and_links",
+      "bundle": {
+        "schema_version": "1.0",
+        "locale": "en",
+        "title": "Community update",
+        "body": "Watch the short update and see the event page for details.",
+        "links": [
+          {
+            "url": "https://example.org/community/update",
+            "label": "Event page"
+          }
+        ],
+        "media": [
+          {
+            "media_id": "med_video_0001",
+            "kind": "video",
+            "alt_text": "Short update video"
+          },
+          {
+            "media_id": "med_video_0002",
+            "kind": "video"
+          }
+        ]
+      },
+      "targets": [
+        {
+          "channel": "instagram",
+          "account_id": "acc_tenant_a_0002"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://social-push-relay.invalid/schemas/content-bundle.v1.schema.json",
+  "title": "ContentBundle v1",
+  "description": "Versioned, tenant-scoped content payload accepted by the Push Relay. Media MUST reference tenant-owned uploaded media via media_id; external media URLs are not accepted. Cross-field rules (per-kind media counts, total media bytes, unique media_id, channel override subset, one target per channel) are enforced by the server as documented in docs/contract/content-bundle-v1.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "locale", "body"],
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "ContentBundle schema version. Major version 1 is served under /v1. Unknown major or minor versions are rejected with 422 unsupported_schema_version."
+    },
+    "locale": {
+      "type": "string",
+      "pattern": "^(?:(?:[A-Za-z]{2,3}(?:-[A-Za-z]{3}){0,3}|[A-Za-z]{4,8})(?:-[A-Za-z]{4})?(?:-(?:[A-Za-z]{2}|[0-9]{3}))?(?:-(?:[A-Za-z0-9]{5,8}|[0-9][A-Za-z0-9]{3}))*(?:-[0-9A-WY-Za-wy-z](?:-[A-Za-z0-9]{2,8})+)*(?:-x(?:-[A-Za-z0-9]{1,8})+)?|x(?:-[A-Za-z0-9]{1,8})+)$",
+      "maxLength": 35,
+      "description": "BCP 47 language tag: language, optional script/region/variant, singleton extensions such as -u-ca-gregory, and private-use -x- tags (for example ja, en, zh-CN, en-u-ca-gregory). Grandfathered irregular tags are not accepted."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "\\S",
+      "description": "Optional headline used by channels that support one. Must contain at least one non-whitespace character."
+    },
+    "body": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 5000,
+      "pattern": "\\S",
+      "description": "Post text. Length is counted in Unicode code points. Must contain at least one non-whitespace character."
+    },
+    "links": {
+      "type": "array",
+      "maxItems": 5,
+      "items": { "$ref": "#/$defs/link" },
+      "description": "Optional ordered list of HTTPS links."
+    },
+    "media": {
+      "type": "array",
+      "maxItems": 10,
+      "items": { "$ref": "#/$defs/mediaRef" },
+      "description": "Ordered media references. At most 4 items may be videos; total declared media bytes must not exceed the documented bundle total limit."
+    },
+    "channel_overrides": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "instagram": { "$ref": "#/$defs/channelOverride" },
+        "facebook_page": { "$ref": "#/$defs/channelOverride" },
+        "red": { "$ref": "#/$defs/channelOverride" }
+      },
+      "description": "Optional per-channel overrides. Each override may replace body/title/links and select/reorder the bundle's existing media_ids; it cannot add media outside the bundle or change media bytes, locale, or targets."
+    }
+  },
+  "$defs": {
+    "link": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url"],
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://[^\\s\"<>]+$",
+          "maxLength": 2048
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "mediaRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["media_id", "kind"],
+      "properties": {
+        "media_id": {
+          "type": "string",
+          "pattern": "^med_[A-Za-z0-9_-]{8,64}$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["image", "video"]
+        },
+        "alt_text": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 1000
+        }
+      }
+    },
+    "channelOverride": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000,
+          "pattern": "\\S"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "links": {
+          "type": "array",
+          "maxItems": 5,
+          "items": { "$ref": "#/$defs/link" }
+        },
+        "media_ids": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 10,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^med_[A-Za-z0-9_-]{8,64}$"
+          }
+        }
+      }
+    }
+  }
+}

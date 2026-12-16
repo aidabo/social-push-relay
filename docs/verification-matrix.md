@@ -11,8 +11,8 @@ plan: `plan-interview-3f0d5ed3-1e58-459d-b0e8-fa751e3a5608`。2026-12-13 ユー�
 | AC | test id | level | fixture | expected result | owner task | gate | evidence path |
 |---|---|---|---|---|---|---|---|
 | AC-01 | PH0-PROVIDER-01 | D | provider ごとの公式文書・規約・審査の記録 | Instagram Graph・Facebook Page・RED・OpenClaw の Go/No-Go と理由・token lifecycle・rate limit が `docs/provider-feasibility.md` に 1 表で記録され、`docs/security-decision.md` に認証・secret custody・脅威判断が記録される | sns-relay-phase0 | G0 | |
-| AC-02 | CT-BUNDLE-01〜04 | U | 本文・画像・動画・locale・override の bundle、上限ちょうど・超え | schema version 付きで検証、上限超えは 413、承認後の snapshot hash は変わらない | sns-relay-contract | G1 | |
-| AC-03 | CT-AUTH-01〜03 | I | tenant A・B の client credential、期限切れ token | 認証なし 401、別 tenant の資源は 404/403、API〜audit の各境界で tenant_id 不一致を拒否 | sns-relay-contract | G1 | |
+| AC-02 | CT-BUNDLE-01〜04 | U | 本文・画像・動画・locale・override の bundle、上限ちょうど・超え | schema version 付きで検証、上限超えは 413、承認後の snapshot hash は変わらない | sns-relay-contract | G1 | docs/contract/content-bundle.v1.schema.json; docs/contract/limits.v1.json; docs/contract/content-bundle-v1.md; docs/contract/snapshot-approval.md; tests/contract/test_content_bundle_schema.py; tests/contract/test_media_contract.py; tests/contract/test_snapshot_approval.py |
+| AC-03 | CT-AUTH-01〜03 | I | tenant A・B の client credential、期限切れ token | 認証なし 401、別 tenant の資源は 404/403、API〜audit の各境界で tenant_id 不一致を拒否 | sns-relay-contract | G1 | docs/contract/openapi.v1.yaml; docs/contract/auth.md; docs/contract/errors.v1.json; tests/contract/fixtures/auth_cases.json; tests/contract/test_auth_rejections.py; tests/contract/test_openapi_contract.py |
 | AC-04 | CP-RBAC-01〜04 | I | Owner・Administrator・Super Editor・staff・別 tenant の利用者 | account・secret 参照の管理と最終承認は 3 role の同一 tenant だけ。自己承認・越境は拒否 | sns-relay-control-plane | G1 | |
 | AC-05 | CP-STAFF-01〜02 | I | staff の session | 原稿作成・承認待ち・履歴は可、secret・credential は応答に出ない（403 か伏せ字） | sns-relay-control-plane | G1 | |
 | AC-06 | RN-STATE-01〜07 | U | parent 1・child 3、遷移表 | 7 状態の許された遷移だけ通る。部分成功が parent に記録される | sns-relay-runner | G1 | |
@@ -25,7 +25,7 @@ plan: `plan-interview-3f0d5ed3-1e58-459d-b0e8-fa751e3a5608`。2026-12-13 ユー�
 | AC-13 | CN-JICHI-01〜02 | E | Instagram の sandbox か検証 account | Relay 経由で投稿でき、rollback で前の投稿経路に戻せる | sns-relay-consumer | G2 | |
 | AC-14 | CN-ESTATE-01〜02 | E | Go 判定の channel、RED No-Go のとき | parent 1 件から Go の channel へ fan-out。RED は別 gate（人の承認 adapter か手動） | sns-relay-consumer | G3 | |
 | AC-15 | AD-OPENCLAW-01〜02 | F | OpenClaw を止める | 公式 adapter は動き続ける。OpenClaw adapter は条件を満たすまで disabled | sns-relay-adapters | G1 | |
-| AC-16 | CT-NEG-01〜04 | I | 他システムの client | versioned API を使え、認証なし・越境・未承認・秘密の取得が失敗する | sns-relay-contract | G1 | |
+| AC-16 | CT-NEG-01〜04 | I | 他システムの client | versioned API を使え、認証なし・越境・未承認・秘密の取得が失敗する | sns-relay-contract | G1 | docs/contract/openapi.v1.yaml; docs/contract/errors.v1.json; docs/contract/idempotency.md; tests/contract/fixtures/auth_cases.json; tests/contract/test_auth_rejections.py; tests/contract/test_idempotency.py |
 | AC-17 | VF-MATRIX-01 | D | この表 | すべての AC に test id・level・owner・gate があり、release 前に evidence がそろう | sns-relay-verification | G1 | |
 | AC-18 | VF-ACTOR-01〜02 | I | author・approver の fixture、actor_id を書き換えた要求 | 認証された identity で承認し、actor_id の改変では承認できない | sns-relay-verification | G1 | |
 | AC-19 | VF-BIND-01〜02 | I | 同じ URL・同じ key で media bytes か宛先を変える | fresh approval を求める | sns-relay-verification | G1 | |
