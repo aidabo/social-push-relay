@@ -1,7 +1,7 @@
 # job の状態と parent の集約 — Push API v1
 
 - 関連: [openapi.v1.yaml](openapi.v1.yaml) の `JobStatus` / `ChildJobStatus` / `Job` / `ChildJob`・[snapshot-approval.md](snapshot-approval.md)・[idempotency.md](idempotency.md)
-- 状態遷移の詳細（retry・timeout・DLQ・reconciliation）は `sns-relay-runner` が定める。ここでは
+- 状態遷移の詳細（retry・timeout・DLQ・reconciliation）は `sns-relay-runner` が定める（[../runner-state-machine.md](../runner-state-machine.md)）。ここでは
   API 応答の `status` の意味と、channel ごとの child から parent を決める規則を定める。
 
 ## 1. child job の状態（7 状態）
