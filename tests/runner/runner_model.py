@@ -647,8 +647,9 @@ class Runner:
             raise AuthorizationError("only Owner/Administrator/Super Editor may resolve unknown")
         if child.status != "unknown":
             raise InvalidTransition(f"child is not unknown: {child.status}")
-        if not reason:
-            raise ResolutionError("manual resolution requires a reason")
+        if not isinstance(reason, str) or not reason.strip():
+            raise ResolutionError("manual resolution requires a non-blank reason")
+        reason = reason.strip()
         if resolution == "succeeded":
             if not external_id or not external_url:
                 raise ResolutionError("succeeded resolution requires external_id and external_url")

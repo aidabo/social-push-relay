@@ -81,6 +81,18 @@ class RunnerUnknownTests(unittest.TestCase):
             )
         with self.assertRaises(ResolutionError):
             runner.resolve_unknown("tenant_a", child.child_job_id, "owner", "failed", 10)
+        # Blank-only reasons are rejected for both resolutions.
+        for blank in ("", "   ", "\t\n"):
+            with self.subTest(blank=blank):
+                with self.assertRaises(ResolutionError):
+                    runner.resolve_unknown(
+                        "tenant_a", child.child_job_id, "owner", "succeeded", 10,
+                        external_id="ext", external_url="https://x.test", reason=blank,
+                    )
+                with self.assertRaises(ResolutionError):
+                    runner.resolve_unknown(
+                        "tenant_a", child.child_job_id, "owner", "failed", 10, reason=blank,
+                    )
         self.assertEqual(child.status, "unknown")
 
         runner.resolve_unknown(
