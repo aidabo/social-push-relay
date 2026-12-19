@@ -1,20 +1,21 @@
 # channel の Go/No-Go と consumer の配信経路
 
-- status: Proposed（2026-12-14、`sns-relay-architecture`）
+- status: Phase 0 proposed decision（2026-12-19）
 - 対象 plan: `plan-interview-3f0d5ed3-1e58-459d-b0e8-fa751e3a5608`
 - 関連: [architecture.md](architecture.md)・[verification-matrix.md](verification-matrix.md)
+- 参照資料: [references.md](references.md)
 
-この文書は **設計時点の扱い**を決める。実際の Go/No-Go の確定値は `sns-relay-phase0` が
-`docs/provider-feasibility.md` と `docs/security-decision.md` に記録する（AC-01、gate G0）。
-ここでは「Go ならこう動く／No-Go ならこう扱う」を定める。
+この文書は「Go ならこう動く／No-Go ならこう扱う」を定め、Phase 0の提案判定を反映する。
+判定根拠と残る実環境チェックは [`provider-feasibility.md`](provider-feasibility.md) に記録する。
+documentation researchだけでproduction Goとはせず、必要な権限とsandbox publishの確認を別途要求する。
 
 ## 1. channel の判定表
 
 | channel | consumer | 経路 | Phase 0 判定（現在） | 初期 release の扱い | No-Go のとき | gate |
 |---|---|---|---|---|---|---|
-| **Instagram** | jichitai（単独配信） | 公式 Instagram Graph API adapter | **未判定**（`sns-relay-phase0` で記録） | jichitai の受入（AC-13）は Go 判定後 | jichitai の consumer milestone を **deferred** にし、Relay core と Go 済み channel だけで判定（AC-22）。既存の直接投稿経路は残す | G0 → G2 |
-| **Facebook Page** | estate（複数 SNS fan-out） | 公式 Facebook Page API adapter | **未判定** | Go 判定で有効化。estate の本番 fan-out の 1 channel | deferred。Go 済み channel だけで判定（AC-22） | G0 → G3 |
-| **RED（小紅書）** | estate（複数 SNS fan-out） | 公式／正式連携の可否を Phase 0 で確認。Go なら公式 adapter | **未判定**（公式連携の可否そのものを確認） | **初期 release の必須 AC にしない**。Go 判定されたときだけ公式 adapter を有効化 | deferred。必要なら **OpenClaw 人間承認 adapter** か手動経路を**別 gate** として扱う。RED を理由に estate の他の channel を止めない（AC-14） | G0 → G3 |
+| **Instagram** | jichitai（単独配信） | 公式 Instagram Graph API adapter | **条件付き Go**（専用 professional account、必要権限/app review、sandbox publish smoke test 完了が条件） | 条件を満たす場合だけ jichitai の受入（AC-13）へ進む | 条件未達なら jichitai consumer milestone を **deferred** にし、既存の直接投稿経路を残す | G0 → G2 |
+| **Facebook Page** | estate（複数 SNS fan-out） | 公式 Facebook Page API adapter | **条件付き Go**（`CREATE_CONTENT` 権限の Page、必要 permission/access level、sandbox publish smoke test 完了が条件） | 条件を満たす場合だけ estate fan-out の 1 channel にする | 条件未達なら deferred。Go 済み channel だけで判定（AC-22） | G0 → G3 |
+| **RED（小紅書）** | estate（複数 SNS fan-out） | 公式／正式連携の可否を Phase 0 で確認。Go なら公式 adapter | **No-Go（初期 release）**。公開情報では接入停止、`write_notes` は内測中・特定承認のみ | **初期 release の必須 AC にしない**。公開APIの一般利用可能性と正式な承認が確認できるまで adapter を有効化しない | deferred。必要なら **OpenClaw 人間承認 adapter** か手動経路を**別 gate** として扱う。RED を理由に estate の他の channel を止めない（AC-14） | G0 → G3 |
 | **OpenClaw 経由の channel** | 公式 API が無い／人間承認付きブラウザ操作が要る channel | OpenClaw optional adapter（隔離・既定 disabled） | 対象 channel ごとに Phase 0 で確認 | 下の条件を満たすまで disabled | adapter を有効化しない。OpenClaw が停止しても公式 adapter は継続（AC-15） | 別 gate |
 
 共通の注意:
@@ -22,7 +23,7 @@
 - **fake adapter は試験専用**で、production の Go channel と数えない。estate の production
   fan-out は Go 判定済み channel が **2 つそろうまで完了扱いにしない**（AC-23）。
 - No-Go の channel は、phase0 の判定記録に理由と token lifecycle / rate limit / 審査の状態を残す。
-- 判定は plan の承認後に `sns-relay-phase0` が行う。承認前のこの表は「未判定」を前提にする。
+- Phase 0 の提案判定と根拠は [`provider-feasibility.md`](provider-feasibility.md) に記録する。これは documentation research による提案であり、アカウント権限・sandbox publish・運用者承認が完了した production Go を意味しない。
 
 ## 2. OpenClaw optional adapter を有効にする条件
 

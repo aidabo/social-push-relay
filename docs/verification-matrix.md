@@ -5,12 +5,12 @@ plan: `plan-interview-3f0d5ed3-1e58-459d-b0e8-fa751e3a5608`。2026-12-13 ユー�
 - level: U=unit・I=integration・E=E2E・F=障害注入・O=observability・D=文書の判定
 - gate: G-pre=plan 承認前・G0=Phase 0 の判定（承認後の最初の task）・G1=Relay core の release・G2=jichitai の consumer・G3=estate の production fan-out
 - fixture の秘密の値は使わない（fake adapter・sandbox account・参照だけの secret）
-- `docs/provider-feasibility.md`・`docs/security-decision.md` は **sns-relay-phase0（G0、承認後）** が作る。
-  承認前にそろえるのは、この matrix の設計版だけ（2026-12-13 ユーザー決め）。
+- `docs/provider-feasibility.md`・`docs/security-decision.md`・`docs/rbac-matrix.md`・`docs/operations-slo.md` は承認済みplanのG0成果物として作成した。G0で確認した一次資料URLは [`docs/references.md`](references.md) に集約する。
+- plan承認前の人間レビューに使う成果物はこの設計版だけとする、という2026-12-13の決定は維持する。今回のG0 docsはplan承認後に作成した。
 
 | AC | test id | level | fixture | expected result | owner task | gate | evidence path |
 |---|---|---|---|---|---|---|---|
-| AC-01 | PH0-PROVIDER-01 | D | provider ごとの公式文書・規約・審査の記録 | Instagram Graph・Facebook Page・RED・OpenClaw の Go/No-Go と理由・token lifecycle・rate limit が `docs/provider-feasibility.md` に 1 表で記録され、`docs/security-decision.md` に認証・secret custody・脅威判断が記録される | sns-relay-phase0 | G0 | |
+| AC-01 | PH0-PROVIDER-01 | D | provider ごとの公式文書・規約・審査の記録 | Instagram Graph・Facebook Page・RED・OpenClaw の Go/No-Go と理由・token lifecycle・rate limit が `docs/provider-feasibility.md` に 1 表で記録され、`docs/security-decision.md` に認証・secret custody・脅威判断が記録される | sns-relay-phase0 | G0 | docs/provider-feasibility.md; docs/security-decision.md; docs/rbac-matrix.md; docs/operations-slo.md |
 | AC-02 | CT-BUNDLE-01〜04 | U | 本文・画像・動画・locale・override の bundle、上限ちょうど・超え | schema version 付きで検証、上限超えは 413、承認後の snapshot hash は変わらない | sns-relay-contract | G1 | docs/contract/content-bundle.v1.schema.json; docs/contract/limits.v1.json; docs/contract/content-bundle-v1.md; docs/contract/snapshot-approval.md; tests/contract/test_content_bundle_schema.py; tests/contract/test_media_contract.py; tests/contract/test_snapshot_approval.py |
 | AC-03 | CT-AUTH-01〜03 | I | tenant A・B の client credential、期限切れ token | 認証なし 401、別 tenant の資源は 404/403、API〜audit の各境界で tenant_id 不一致を拒否 | sns-relay-contract | G1 | docs/contract/openapi.v1.yaml; docs/contract/auth.md; docs/contract/errors.v1.json; tests/contract/fixtures/auth_cases.json; tests/contract/test_auth_rejections.py; tests/contract/test_openapi_contract.py |
 | AC-04 | CP-RBAC-01〜04 | I | Owner・Administrator・Super Editor・staff・別 tenant の利用者 | account・secret 参照の管理と最終承認は 3 role の同一 tenant だけ。自己承認・越境は拒否 | sns-relay-control-plane | G1 | |
