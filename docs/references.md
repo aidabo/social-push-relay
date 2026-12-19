@@ -8,8 +8,9 @@ The links below point to provider or product-owner documentation. Provider capab
 
 | Ref | Owner / document | URL | Used for |
 |---|---|---|---|
-| META-IG-LOGIN | Meta for Developers — Instagram API changelog | <https://developers.facebook.com/docs/instagram/platform/instagram-api/changelog/> | Instagram Login host and permission names; Page-link requirement differs from Facebook Login configuration. |
-| META-IG-PUBLISH | Meta for Developers — Instagram Content Publishing | <https://developers.facebook.com/docs/instagram-platform/content-publishing> | Publishing workflow, supported content, professional-account requirements. Confirm current requirements during implementation. |
+| META-IG-LOGIN | Meta for Developers — Instagram API changelog | <https://developers.facebook.com/docs/instagram/platform/instagram-api/changelog/> | Instagram Login host and exact permission name (`instagram_business_content_publishing`); Page-link requirement differs from Facebook Login configuration. |
+| META-IG-LOGIN-GUIDE | Meta for Developers — Instagram API with Instagram Login | <https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/> | Instagram Login setup and product-specific account prerequisites. |
+| META-IG-PUBLISH | Meta for Developers — Instagram Login Content Publishing | <https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/content-publishing> | Publishing workflow, supported content, professional-account requirements. Confirm current requirements during implementation. |
 | META-IG-POSTMAN | Meta — Official Instagram API Postman collection | <https://www.postman.com/meta/instagram/collection/6yqw8pt/instagram-api> | Executable examples and current token/configuration setup for publishing and account operations. |
 | META-PAGE-FEED | Meta for Developers — Page Feed reference | <https://developers.facebook.com/docs/graph-api/reference/page/feed/> | Page publishing endpoint, Page access token, `pages_manage_posts`, and Page `CREATE_CONTENT` task. |
 | META-APP-REVIEW | Meta for Developers — App Review introduction | <https://developers.facebook.com/docs/resp-plat-initiatives/app-review/introduction> | Permission/feature review, development-mode limits, and required review demonstration. |

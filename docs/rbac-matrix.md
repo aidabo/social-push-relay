@@ -13,12 +13,12 @@ All permissions are scoped to one authenticated tenant. `tenant_id` and `actor_i
 | Submit a draft for approval | Yes | Yes | Yes | Yes | No |
 | View tenant job status and audit summaries | Yes | Yes | Yes | Yes | Own jobs only |
 | Manage provider accounts and credential references | No | Yes | Yes | Yes | Resolve approved reference only |
-| Grant/revoke tenant user roles | No | Yes | Yes | No | No |
+| Grant/revoke tenant user roles | No | Yes | Yes | No (least-privilege boundary) | No |
 | Final approve a submitted snapshot | No | Yes | Yes | Yes | No |
 | Approve own submitted snapshot | **Never** | **Never** | **Never** | **Never** | No |
 | Execute an approved child job | No | No | No | No | Yes |
 | Read or export secret values | No | No | No | No | No (resolve in-memory through secret store boundary) |
-| Change job outcome / resolve `unknown` | No | No | Yes, with reason and evidence | Yes, with reason and evidence | No |
+| Change job outcome / resolve `unknown` | No | Yes, with reason and evidence | Yes, with reason and evidence | Yes, with reason and evidence | No |
 
 ## Required enforcement
 

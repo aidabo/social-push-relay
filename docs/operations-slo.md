@@ -11,7 +11,7 @@
 | Accepted-job durability | RPO 15 minutes maximum | Encrypted, automated database backup at least every 15 minutes; verify backup age and alert when stale. Queue delivery is recoverable from the database outbox. |
 | Service recovery | RTO 4 hours | Restore database and Compose services from documented backup; run a quarterly restore drill before production. |
 | Queue dispatch | 95% of accepted jobs dispatched within 2 minutes while healthy | Alert when oldest pending outbox/job exceeds 5 minutes. This does not guarantee provider publication time. |
-| Provider timeout | Per-provider adapter timeout; initial default 60 seconds, then `unknown` if acceptance is ambiguous | Validate per endpoint and media type. Never blindly replay an ambiguous publish. |
+| Provider timeout | Per-provider adapter timeout; initial default 30 seconds, then `unknown` if acceptance is ambiguous | Matches the current runner default. Validate per endpoint and media type before production. Never blindly replay an ambiguous publish. |
 | Backup retention | 35 daily restore points, encrypted | Audit/log retention is separately proposed in `security-decision.md`; secrets are external and are not backed up with the DB. |
 | Incident response | Page/email on-call route to be named before production | No operational owner or notification endpoint is currently configured; this is a release blocker. |
 
